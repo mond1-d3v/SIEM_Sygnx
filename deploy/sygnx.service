@@ -1,0 +1,57 @@
+# Service systemd du serveur Sygnx (console + API des agents), derrière nginx (deploy/nginx.conf).
+# Installation :
+#   sudo useradd --system --home /var/lib/sygnx --shell /usr/sbin/nologin sygnx
+#   sudo mkdir -p /opt/sygnx /var/lib/sygnx && sudo chown sygnx: /var/lib/sygnx && sudo chmod 700 /var/lib/sygnx
+#   (copier dist/, server/, agent/ et package.json dans /opt/sygnx)
+#   sudo cp deploy/sygnx.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now sygnx
+#   sudo journalctl -u sygnx   # le code d'activation du premier administrateur s'affiche ici
+[Unit]
+Description=Sygnx — console de sécurité
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sygnx
+Group=sygnx
+WorkingDirectory=/opt/sygnx
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server/main.ts
+Environment=NODE_ENV=production
+Environment=SYGNX_HOST=127.0.0.1
+Environment=SYGNX_PORT=8787
+Environment=SYGNX_TRUST_PROXY=1
+Environment=SYGNX_PUBLIC_URL=https://sygnx.example.org
+Environment=SYGNX_DATA=/var/lib/sygnx
+Environment=SYGNX_DIST=/opt/sygnx/dist
+Environment=SYGNX_AGENT_DIR=/opt/sygnx/agent
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+# Durcissement
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/sygnx
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+CapabilityBoundingSet=
+AmbientCapabilities=
+MemoryDenyWriteExecute=no
+
+[Install]
+WantedBy=multi-user.target

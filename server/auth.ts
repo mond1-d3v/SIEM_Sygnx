@@ -1,0 +1,276 @@
+// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
+// Authentification de la console : mot de passe (scrypt) + TOTP obligatoire, session par cookie HttpOnly,
+// jeton anti-CSRF, verrouillage des comptes, limitation de débit, codes d'activation à usage unique.
+import { db, getSetting, setSetting, tx } from './db.ts';
+import { config } from './config.ts';
+import { HttpError, parseCookies, readJson, route, str, type Ctx } from './http.ts';
+import { allow, seal, unseal, DUMMY_HASH, hashPassword, newTotpSecret, otpauthUri, passwordProblem, safeEqual, sha256, token, verifyPassword, verifyTotp } from './security.ts';
+import { audit } from './audit.ts';
+import { randomInt } from 'node:crypto';
+
+export interface User { id: number; login: string; name: string; role: 'admin' | 'user' }
+export interface Session { user: User; csrf: string; sid: string }
+
+const LOGIN_RE = /^[A-Za-z0-9._@-]{2,64}$/;
+const cookieName = (https: boolean) => (https ? '__Host-sygnx' : 'sygnx_sid');
+
+// ---------------------------------------------------------------- Sessions
+export function sessionOf(c: Ctx): Session | null {
+  const raw = parseCookies(c.req)[cookieName(c.https)];
+  if (!raw || raw.length > 100) return null;
+  const sid = sha256(raw);
+  const row = db.prepare(`SELECT s.csrf, s.created_at, s.last_seen, u.id, u.login, u.name, u.role, u.disabled
+    FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`).get(sid) as
+    { csrf: string; created_at: number; last_seen: number; id: number; login: string; name: string; role: 'admin' | 'user'; disabled: number } | undefined;
+  if (!row) return null;
+  const now = Date.now();
+  if (row.disabled || now - row.last_seen > config.idleMinutes * 60_000 || now - row.created_at > config.maxSessionHours * 3_600_000) {
+    db.prepare('DELETE FROM sessions WHERE id = ?').run(sid);
+    return null;
+  }
+  if (now - row.last_seen > 15_000) db.prepare('UPDATE sessions SET last_seen = ? WHERE id = ?').run(now, sid);
+  return { sid, csrf: row.csrf, user: { id: row.id, login: row.login, name: row.name, role: row.role } };
+}
+
+function openSession(c: Ctx, user: User): Session {
+  const raw = token(32), sid = sha256(raw), csrf = token(24), now = Date.now();
+  // Nouvelle session à chaque connexion (contre la fixation) ; au plus 10 sessions actives par compte.
+  db.prepare('INSERT INTO sessions (id, user_id, csrf, created_at, last_seen, ip, ua) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(sid, user.id, csrf, now, now, c.ip, String(c.req.headers['user-agent'] ?? '').slice(0, 200));
+  db.prepare(`DELETE FROM sessions WHERE user_id = ? AND id NOT IN (SELECT id FROM sessions WHERE user_id = ? ORDER BY last_seen DESC LIMIT 10)`).run(user.id, user.id);
+  db.prepare('UPDATE users SET last_login = ? WHERE id = ?').run(now, user.id);
+  const attrs = ['HttpOnly', 'SameSite=Strict', 'Path=/', `Max-Age=${config.maxSessionHours * 3600}`];
+  if (c.https) attrs.push('Secure');
+  c.res.setHeader('Set-Cookie', `${cookieName(c.https)}=${raw}; ${attrs.join('; ')}`);
+  return { sid, csrf, user };
+}
+
+/** Exige une session valide ; pour les requêtes qui modifient, exige aussi le jeton anti-CSRF. */
+export function requireUser(c: Ctx, role?: 'admin'): Session {
+  const s = sessionOf(c);
+  if (!s) throw new HttpError(401, 'non_authentifie');
+  if (c.method !== 'GET' && c.method !== 'HEAD') {
+    const h = c.req.headers['x-csrf-token'];
+    if (typeof h !== 'string' || !safeEqual(h, s.csrf)) throw new HttpError(403, 'csrf');
+  }
+  if (role === 'admin' && s.user.role !== 'admin') throw new HttpError(403, 'droits_insuffisants');
+  return s;
+}
+
+// ---------------------------------------------------------------- Codes d'activation (premier administrateur, invitations)
+// Les codes sont conservés en base sous forme d'empreinte SHA-256 : une copie de la base ne permet pas de les utiliser.
+interface Invite { login: string | null; name: string | null; role: 'admin' | 'user'; expires: number; secret: string | null; reset?: number; by?: string | null }
+const invites = {
+  set(hash: string, i: Omit<Invite, 'secret'> & { secret?: string | null; by?: string }) {
+    db.prepare('INSERT OR REPLACE INTO invites (hash, login, name, role, expires, secret, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(hash, i.login, i.name, i.role, i.expires, i.secret ?? null, i.by ?? null, Date.now());
+  },
+  get: (hash: string) => db.prepare('SELECT login, name, role, expires, secret, reset, created_by AS by FROM invites WHERE hash = ?').get(hash) as Invite | undefined,
+  setSecret: (hash: string, secret: string) => { db.prepare('UPDATE invites SET secret = ? WHERE hash = ?').run(secret, hash); },
+  delete: (hash: string) => { db.prepare('DELETE FROM invites WHERE hash = ?').run(hash); },
+  purge: (now: number) => { db.prepare('DELETE FROM invites WHERE expires < ?').run(now); },
+};
+
+/**
+ * Premier démarrage : aucun compte → code d'activation affiché dans le terminal du serveur (jamais dans la console web).
+ * Avec SYGNX_ADMIN_LOGIN / SYGNX_ADMIN_PASSWORD (.env, Docker) : ces identifiants ouvrent l'activation du premier compte ;
+ * l'administrateur doit alors choisir un autre mot de passe et enrôler la double authentification. Ensuite, ils ne servent plus.
+ */
+let bootstrapCode: string | null = null;
+/** Mot de passe initial effectif : celui du .env s'il est robuste, sinon un mot de passe aléatoire généré par Sygnx. */
+export const bootstrap: { password: string; generated: boolean; rejected: string | null } = { password: '', generated: false, rejected: null };
+const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+const randomPassword = () => Array.from({ length: 4 }, () => Array.from({ length: 5 }, () => ALPHA[randomInt(ALPHA.length)]).join('')).join('-');
+export const usersCount = () => (db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n;
+export function ensureSetupCode(): { code: string | null; envAdmin: boolean } {
+  if (usersCount() > 0) return { code: null, envAdmin: false };
+  db.prepare('DELETE FROM invites WHERE login IS NULL OR hash = ?').run(getSetting('bootstrap.invite') ?? ''); // un seul code d'installation valide à la fois
+  const code = token(9).replace(/[-_]/g, 'x').slice(0, 12).toUpperCase();
+  const a = config.admin && LOGIN_RE.test(config.admin.login) ? config.admin : null;
+  if (a) {
+    const problem = a.password ? passwordProblem(a.password, a.login) : null;
+    if (a.password && !problem) Object.assign(bootstrap, { password: a.password, generated: false, rejected: null });
+    else {
+      // Pas de mot de passe dans le .env (ou trop faible) : aléatoire, conservé chiffré jusqu'à la première connexion.
+      let pwd = ''; try { pwd = unseal(getSetting('bootstrap.password') ?? ''); } catch { pwd = ''; }
+      if (!pwd) { pwd = randomPassword(); setSetting('bootstrap.password', seal(pwd)); }
+      Object.assign(bootstrap, { password: pwd, generated: true, rejected: a.password ? problem : null });
+    }
+    bootstrapCode = code;
+    invites.set(sha256(code), { login: a.login, name: a.name, role: 'admin', expires: Date.now() + 3650 * 86_400_000 });
+    setSetting('bootstrap.invite', sha256(code));
+    return { code: null, envAdmin: true };
+  }
+  invites.set(sha256(code), { login: null, name: null, role: 'admin', expires: Date.now() + 24 * 3_600_000 });
+  return { code: `${code.slice(0, 4)}-${code.slice(4, 8)}-${code.slice(8)}`, envAdmin: false };
+}
+
+function invite(code: unknown): [string, Invite] {
+  const k = sha256(String(code ?? '').replace(/[\s-]/g, '').toUpperCase());
+  const inv = invites.get(k);
+  if (!inv || inv.expires < Date.now()) throw new HttpError(400, 'code_invalide');
+  return [k, inv];
+}
+
+// ---------------------------------------------------------------- Connexion en deux temps (mot de passe, puis TOTP)
+const tickets = new Map<string, { userId: number; expires: number; tries: number }>();
+const LOCK_AFTER = 5, LOCK_MS = 15 * 60_000;
+const fails = new Map<string, { n: number; until: number }>();
+
+const publicUser = (u: User) => ({ login: u.login, name: u.name, role: u.role });
+
+export function registerAuthRoutes() {
+  route('GET', '/api/auth/state', c => {
+    const s = sessionOf(c);
+    const setup = (db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n === 0;
+    return { setupRequired: setup, bootstrap: setup && !!bootstrapCode, user: s ? publicUser(s.user) : null, csrf: s?.csrf ?? null, org: getSetting('org.name') ?? '', idleMinutes: config.idleMinutes };
+  });
+
+  route('POST', '/api/auth/login', async c => {
+    const b = await readJson(c, 4096);
+    if (!allow(`login:${c.ip}`, 10, 60_000)) throw new HttpError(429, 'trop_de_tentatives');
+    const login = typeof b.login === 'string' ? b.login.trim() : '';
+    const pwd = typeof b.password === 'string' ? b.password : '';
+    const fail = () => { audit({ login: login.slice(0, 64) || '(vide)', ip: c.ip, category: 'auth', action: 'Échec de connexion (mot de passe)', result: 'failed' }); return new HttpError(401, 'identifiants_invalides'); };
+    // Premier démarrage avec les identifiants du fichier .env : ouverture de l'activation (nouveau mot de passe + TOTP obligatoires).
+    if (bootstrapCode && config.admin && bootstrap.password && usersCount() === 0) {
+      if (login === config.admin.login && safeEqual(sha256(pwd), sha256(bootstrap.password))) {
+        audit({ login, ip: c.ip, category: 'auth', action: 'Première connexion avec les identifiants initiaux (.env) : activation du compte', result: 'info' });
+        return { activate: true, code: bootstrapCode, login };
+      }
+      throw fail();
+    }
+    const f = fails.get(login.toLowerCase());
+    if (f && f.until > Date.now()) { verifyPassword(pwd, DUMMY_HASH); throw fail(); } // compte verrouillé : même réponse, même durée
+    const u = LOGIN_RE.test(login) ? db.prepare('SELECT id, pass, disabled FROM users WHERE login = ?').get(login) as { id: number; pass: string; disabled: number } | undefined : undefined;
+    const ok = verifyPassword(pwd.slice(0, 256), u?.pass ?? DUMMY_HASH) && u && !u.disabled;
+    if (!ok) {
+      const n = (f?.n ?? 0) + 1;
+      fails.set(login.toLowerCase(), { n: n >= LOCK_AFTER ? 0 : n, until: n >= LOCK_AFTER ? Date.now() + LOCK_MS : 0 });
+      if (n >= LOCK_AFTER) audit({ login: login.slice(0, 64), ip: c.ip, category: 'auth', action: `Compte verrouillé 15 min après ${LOCK_AFTER} échecs`, result: 'failed' });
+      throw fail();
+    }
+    const t = token(24);
+    tickets.set(t, { userId: u.id, expires: Date.now() + 5 * 60_000, tries: 0 });
+    return { mfa: true, ticket: t };
+  });
+
+  route('POST', '/api/auth/mfa', async c => {
+    const b = await readJson(c, 2048);
+    if (!allow(`mfa:${c.ip}`, 10, 60_000)) throw new HttpError(429, 'trop_de_tentatives');
+    const t = tickets.get(String(b.ticket ?? ''));
+    if (!t || t.expires < Date.now()) throw new HttpError(401, 'ticket_expire');
+    const u = db.prepare('SELECT id, login, name, role, totp, totp_last FROM users WHERE id = ?').get(t.userId) as (User & { totp: string; totp_last: number }) | undefined;
+    if (!u) throw new HttpError(401, 'ticket_expire');
+    const step = verifyTotp(unseal(u.totp), String(b.otp ?? ''), u.totp_last);
+    if (step === null) {
+      if (++t.tries >= 5) tickets.delete(String(b.ticket));
+      audit({ login: u.login, ip: c.ip, category: 'auth', action: 'Échec de connexion (code TOTP)', result: 'failed' });
+      throw new HttpError(401, 'code_invalide');
+    }
+    tickets.delete(String(b.ticket));
+    fails.delete(u.login.toLowerCase());
+    db.prepare('UPDATE users SET totp_last = ? WHERE id = ?').run(step, u.id);
+    const s = openSession(c, u);
+    audit({ login: u.login, ip: c.ip, category: 'auth', action: 'Connexion (mot de passe + TOTP)', result: 'success', client: String(c.req.headers['user-agent'] ?? '').slice(0, 100) });
+    return { user: publicUser(u), csrf: s.csrf };
+  });
+
+  route('POST', '/api/auth/logout', c => {
+    const s = sessionOf(c);
+    if (s) { db.prepare('DELETE FROM sessions WHERE id = ?').run(s.sid); audit({ login: s.user.login, ip: c.ip, category: 'auth', action: 'Déconnexion', result: 'info' }); }
+    c.res.setHeader('Set-Cookie', `${cookieName(c.https)}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${c.https ? '; Secure' : ''}`);
+    return { ok: true };
+  });
+
+  // Activation : code → secret TOTP à enregistrer → mot de passe + premier code → compte créé et connecté.
+  route('POST', '/api/auth/activate/begin', async c => {
+    const b = await readJson(c, 2048);
+    if (!allow(`act:${c.ip}`, 10, 60_000)) throw new HttpError(429, 'trop_de_tentatives');
+    const [k, inv] = invite(b.code);
+    if (!inv.secret) { inv.secret = newTotpSecret(); invites.setSecret(k, seal(inv.secret)); }
+    else inv.secret = unseal(inv.secret);
+    const label = inv.login ?? 'admin';
+    return { login: inv.login, name: inv.name, role: inv.role, secret: inv.secret, uri: otpauthUri(inv.secret, label) };
+  });
+
+  route('POST', '/api/auth/activate/finish', async c => {
+    const b = await readJson(c, 4096);
+    if (!allow(`act:${c.ip}`, 10, 60_000)) throw new HttpError(429, 'trop_de_tentatives');
+    const [k, inv] = invite(b.code);
+    if (!inv.secret) throw new HttpError(400, 'code_invalide');
+    inv.secret = unseal(inv.secret);
+    const login = inv.login ?? str(b.login, 'login', 2, 64);
+    if (!LOGIN_RE.test(login)) throw new HttpError(400, 'champ_invalide', 'login');
+    const name = inv.name ?? str(b.name, 'name', 2, 80);
+    const pwd = typeof b.password === 'string' ? b.password : '';
+    const problem = passwordProblem(pwd, login);
+    if (problem) throw new HttpError(400, 'mot_de_passe_faible', problem);
+    if (config.admin && login === config.admin.login && (pwd === config.admin.password || pwd === bootstrap.password)) throw new HttpError(400, 'mot_de_passe_initial', 'Choisissez un mot de passe différent du mot de passe initial : il a été affiché dans le terminal du serveur.');
+    const step = verifyTotp(inv.secret, String(b.otp ?? ''), 0);
+    if (step === null) throw new HttpError(400, 'code_totp_invalide');
+    if (inv.reset) {
+      // Réinitialisation demandée par un administrateur : nouveau mot de passe et nouveau secret TOTP pour un compte existant.
+      const ex = db.prepare('SELECT id, name, role FROM users WHERE login = ?').get(login) as { id: number; name: string; role: 'admin' | 'user' } | undefined;
+      if (!ex) throw new HttpError(400, 'code_invalide');
+      db.prepare('UPDATE users SET pass = ?, totp = ?, totp_last = ?, disabled = 0, disabled_at = NULL, disabled_by = NULL WHERE id = ?').run(hashPassword(pwd), seal(inv.secret), step, ex.id);
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(ex.id);
+      invites.delete(k);
+      fails.delete(login.toLowerCase());
+      audit({ login, ip: c.ip, category: 'auth', action: 'Identifiants réinitialisés (mot de passe + TOTP)', result: 'success' });
+      const ru: User = { id: ex.id, login, name: ex.name, role: ex.role };
+      const rs = openSession(c, ru);
+      return { user: publicUser(ru), csrf: rs.csrf };
+    }
+    const id = tx(() => {
+      if (db.prepare('SELECT 1 FROM users WHERE login = ?').get(login)) throw new HttpError(409, 'identifiant_pris');
+      const r = db.prepare('INSERT INTO users (login, name, role, pass, totp, totp_last, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(login, name, inv.role, hashPassword(pwd), seal(inv.secret!), step, Date.now(), inv.by ?? null);
+      return Number(r.lastInsertRowid);
+    });
+    invites.delete(k);
+    if (bootstrapCode && k === sha256(bootstrapCode)) { bootstrapCode = null; bootstrap.password = ''; db.prepare("DELETE FROM settings WHERE k IN ('bootstrap.password', 'bootstrap.invite')").run(); }
+    if (inv.role === 'admin' && !getSetting('org.name') && typeof b.org === 'string' && b.org.trim()) setSetting('org.name', b.org.trim().slice(0, 80));
+    audit({ login, ip: c.ip, category: 'auth', action: inv.login ? 'Activation du compte (invitation)' : 'Création du premier compte administrateur', result: 'success' });
+    const u: User = { id, login, name, role: inv.role };
+    const s = openSession(c, u);
+    return { user: publicUser(u), csrf: s.csrf };
+  });
+
+  // ------------------------------------------------------------ Comptes (administrateurs)
+  route('GET', '/api/users', c => {
+    requireUser(c);
+    return db.prepare('SELECT login, name, role, last_login AS lastLogin, disabled FROM users ORDER BY login').all();
+  });
+
+  route('POST', '/api/users', async c => {
+    const s = requireUser(c, 'admin');
+    const b = await readJson(c, 4096);
+    const login = str(b.login, 'login', 2, 64);
+    if (!LOGIN_RE.test(login)) throw new HttpError(400, 'champ_invalide', 'login');
+    if (db.prepare('SELECT 1 FROM users WHERE login = ?').get(login)) throw new HttpError(409, 'identifiant_pris');
+    const name = str(b.name, 'name', 2, 80);
+    const role = b.role === 'admin' ? 'admin' : 'user';
+    const code = token(9).replace(/[-_]/g, 'x').slice(0, 12).toUpperCase();
+    if (db.prepare('SELECT 1 FROM invites WHERE login = ? AND expires > ?').get(login, Date.now())) throw new HttpError(409, 'invitation_en_cours');
+    invites.set(sha256(code), { login, name, role, expires: Date.now() + 72 * 3_600_000, by: s.user.login });
+    audit({ login: s.user.login, ip: c.ip, category: 'access', action: `Invitation créée pour ${login} (${role})`, target: login, result: 'success' });
+    return { code: `${code.slice(0, 4)}-${code.slice(4, 8)}-${code.slice(8)}`, expiresInHours: 72 };
+  });
+
+  route('POST', '/api/settings/org', async c => {
+    const s = requireUser(c, 'admin');
+    const b = await readJson(c, 2048);
+    const name = str(b.name, 'name', 2, 80);
+    const before = getSetting('org.name') ?? '';
+    setSetting('org.name', name);
+    audit({ login: s.user.login, ip: c.ip, category: 'config', action: 'Nom de l\'organisation modifié', changes: [`Organisation : ${before || '—'} → ${name}`], result: 'success' });
+    return { ok: true };
+  });
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, t] of tickets) if (t.expires < now) tickets.delete(k);
+  invites.purge(now);
+  db.prepare('DELETE FROM sessions WHERE last_seen < ?').run(now - config.idleMinutes * 60_000);
+}, 60_000).unref();

@@ -1,0 +1,34 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Données du serveur Sygnx (base, clé maîtresse)
+server-data
+
+# Fichiers locaux
+*.db
+*.sqlite
+.env.*
+# .env est versionné volontairement : il ne contient que les identifiants de PREMIÈRE connexion
+# (changement obligatoire à la première connexion). Ne jamais y ajouter de secret durable.

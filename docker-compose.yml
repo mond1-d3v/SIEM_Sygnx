@@ -1,0 +1,56 @@
+# © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
+# Sygnx en une commande :
+#   1. vérifiez / modifiez le fichier .env (identifiants de première connexion, adresse publique)
+#   2. docker compose up -d && docker compose logs -f sygnx
+# La console s'ouvre sur http://localhost:8787 ; l'écran de démarrage (logs) donne l'identifiant et le
+# mot de passe initial (généré aléatoirement). Accès réseau : profil « https » ci-dessous.
+# HTTPS automatique (Let's Encrypt) : définissez SYGNX_DOMAIN dans .env puis
+#   docker compose --profile https up -d
+name: sygnx
+
+services:
+  sygnx:
+    build: .
+    image: sygnx:${SYGNX_VERSION:-latest}
+    container_name: sygnx
+    env_file: .env
+    environment:
+      SYGNX_SYSLOG_HINT: "UDP/TCP ${SYGNX_SYSLOG_PORT:-514} · TLS ${SYGNX_SYSLOG_TLS_PORT:-6514}"
+    ports:
+      - "${SYGNX_BIND:-127.0.0.1}:${SYGNX_HTTP_PORT:-8787}:8787"
+      - "${SYGNX_SYSLOG_BIND:-0.0.0.0}:${SYGNX_SYSLOG_PORT:-514}:5514/udp"
+      - "${SYGNX_SYSLOG_BIND:-0.0.0.0}:${SYGNX_SYSLOG_PORT:-514}:5514/tcp"
+      - "${SYGNX_SYSLOG_BIND:-0.0.0.0}:${SYGNX_SYSLOG_TLS_PORT:-6514}:6514/tcp"
+    volumes:
+      - sygnx-data:/data
+    tty: true                      # écran de démarrage en couleurs dans « docker compose logs »
+    restart: unless-stopped
+    read_only: true                # seul /data (volume) est inscriptible
+    tmpfs:
+      - /tmp:size=256m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  # Proxy HTTPS facultatif : certificat Let's Encrypt automatique pour SYGNX_DOMAIN.
+  https:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    depends_on: [sygnx]
+    command: ["caddy", "reverse-proxy", "--from", "${SYGNX_DOMAIN:-localhost}", "--to", "sygnx:8787"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  sygnx-data:
+  caddy-data:
+  caddy-config:

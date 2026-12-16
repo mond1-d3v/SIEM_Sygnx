@@ -1,0 +1,55 @@
+# © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
+# Vérifie à chaque push que « docker compose up » construit et démarre Sygnx :
+# santé du conteneur, écran de démarrage, ouverture de l'activation avec les identifiants du fichier .env.
+name: docker
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construction et démarrage
+        run: |
+          sed -i 's/^SYGNX_SYSLOG_PORT=514/SYGNX_SYSLOG_PORT=5514/' .env
+          docker compose up -d --build
+
+      - name: Attente de l'état « healthy »
+        run: |
+          for i in $(seq 1 40); do
+            s=$(docker inspect -f '{{.State.Health.Status}}' sygnx)
+            echo "état : $s"; [ "$s" = healthy ] && exit 0; sleep 3
+          done
+          docker compose logs sygnx; exit 1
+
+      - name: Écran de démarrage et première connexion
+        run: |
+          docker compose logs sygnx | tee boot.log
+          grep -q "Identifiant" boot.log
+          curl -fsS http://127.0.0.1:8787/healthz
+          curl -fsS http://127.0.0.1:8787/api/auth/state | tee state.json; grep -q '"bootstrap":true' state.json
+          # mot de passe initial aléatoire, lu sur l'écran de démarrage
+          pwd=$(sed 's/\x1b\[[0-9;]*m//g' boot.log | grep -A1 'Mot de passe' | grep -oE '[A-Za-z0-9]{5}(-[A-Za-z0-9]{5}){3}' | head -1)
+          [ -n "$pwd" ] || { echo "mot de passe initial absent de l'écran de démarrage"; exit 1; }
+          grep -qx 'SYGNX_ADMIN_PASSWORD=' .env   # aucun mot de passe publié dans le dépôt
+          curl -fsS -H 'content-type: application/json' \
+            -d "{\"login\":\"admin\",\"password\":\"$pwd\"}" http://127.0.0.1:8787/api/auth/login | tee login.json
+          grep -q '"activate":true' login.json
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' \
+            -d '{"login":"admin","password":"mauvais"}' http://127.0.0.1:8787/api/auth/login)
+          [ "$code" = 401 ]
+          curl -fsS http://127.0.0.1:8787/ | grep -qi '<!doctype html>'
+
+      - name: Arrêt
+        if: always()
+        run: docker compose down -v
