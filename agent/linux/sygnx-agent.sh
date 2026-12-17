@@ -36,6 +36,18 @@ SVC_USER=sygnx
 log() { printf '%s sygnx-agent: %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 die() { log "ERREUR : $*"; exit 1; }
 
+# Explique un refus d'enrôlement à partir du code HTTP et du code d'erreur renvoyé par le serveur.
+enroll_error() {
+  local code="$1" err; err=$(printf '%s' "$2" | sed -n 's/.*"error":"\([a-z_]*\)".*/\1/p')
+  case "$err" in
+    https_obligatoire) printf '%s' "enrôlement refusé (HTTP $code, https_obligatoire) : le serveur n'accepte pas d'agent en HTTP. Utilisez l'adresse HTTPS de la console ; pour un test isolé seulement, mettez SYGNX_ALLOW_HTTP_AGENTS=1 dans le .env du serveur puis « docker compose up -d »." ;;
+    jeton_invalide) printf '%s' "enrôlement refusé (HTTP $code, jeton_invalide) : jeton inconnu, expiré, révoqué ou déjà utilisé le nombre de fois prévu. Générez-en un nouveau dans « Déployer un agent »." ;;
+    trop_de_tentatives) printf '%s' "enrôlement refusé (HTTP $code) : trop de tentatives, réessayez dans une minute." ;;
+    *) if [ "$code" = 000 ]; then printf '%s' "serveur injoignable à $SYGNX_URL (adresse, port, pare-feu ou certificat ?)."
+       else printf '%s' "enrôlement refusé (HTTP $code${err:+, $err})."; fi ;;
+  esac
+}
+
 # ---------------------------------------------------------------- Utilitaires
 json_str() { # chaîne → littéral JSON
   printf '"%s"' "$(printf '%s' "${1:-}" | tr -d '\000-\010\013\014\016-\037' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\t/ /g' | tr '\n\r' '  ')"
@@ -393,7 +405,9 @@ cmd_install() {
 
   # Enrôlement (une seule fois ; une réinstallation remplace l'ancien enregistrement côté console).
   local body resp; body=$(printf '{"token":%s,"agent":{"version":"%s"},"host":%s}' "$(json_str "$SYGNX_TOKEN")" "$AGENT_VERSION" "$(host_json)")
-  resp=$(printf '%s' "$body" | curl "${CURL_OPTS[@]}" -f -H 'Content-Type: application/json' --data-binary @- "$SYGNX_URL/api/agent/enroll") || die "enrôlement refusé (jeton invalide, expiré ou déjà utilisé ?)."
+  local code; code=$(printf '%s' "$body" | curl "${CURL_OPTS[@]}" -o "$tmp.resp" -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @- "$SYGNX_URL/api/agent/enroll") || code=000
+  resp=$(cat "$tmp.resp" 2>/dev/null); rm -f "$tmp.resp"
+  [ "$code" = 200 ] || die "$(enroll_error "$code" "$resp")"
   local aid secret interval
   aid=$(printf '%s' "$resp" | sed -n 's/.*"agentId":"\([A-Za-z0-9_-]*\)".*/\1/p'); secret=$(printf '%s' "$resp" | sed -n 's/.*"secret":"\([A-Za-z0-9_-]*\)".*/\1/p')
   interval=$(printf '%s' "$resp" | sed -n 's/.*"interval":\([0-9]*\).*/\1/p')

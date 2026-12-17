@@ -199,7 +199,7 @@ export function registerConsoleAgentRoutes() {
       .run(id, sha256(plain), label, s.user.login, now, now + hours * 3_600_000, Math.floor(maxUses), site);
     audit({ login: s.user.login, ip: c.ip, category: 'inventory', action: `Jeton d'enrôlement créé : ${label} (${Math.floor(maxUses)} machine(s), ${hours} h)`, target: id, result: 'success', command: `sygnx token create --label "${label}" --max-uses ${Math.floor(maxUses)} --ttl ${hours}h` });
     // Le jeton en clair n'est renvoyé qu'une seule fois : seule son empreinte est conservée.
-    return { id, token: plain, expiresAt: now + hours * 3_600_000, server: serverUrl(c), interval: config.agentInterval, publicUrlSet: Boolean(config.publicUrl), sha256: agentHashes() };
+    return { id, token: plain, expiresAt: now + hours * 3_600_000, server: serverUrl(c), interval: config.agentInterval, publicUrlSet: Boolean(config.publicUrl), sha256: agentHashes(), httpAgents: config.allowHttpAgents };
   });
 
   route('POST', '/api/enroll-tokens/:id/revoke', c => {

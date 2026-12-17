@@ -73,9 +73,13 @@ function Invoke-Api([string]$url, [string]$path, $body, [string]$auth) {
     $r = Invoke-WebRequest -Uri ($url + $path) -Method Post -Body $bytes -ContentType 'application/json; charset=utf-8' -Headers $headers -UseBasicParsing -TimeoutSec 60
     return @{ Status = [int]$r.StatusCode; Body = ($r.Content | ConvertFrom-Json) }
   } catch [System.Net.WebException] {
-    $code = 0
-    if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
-    return @{ Status = $code; Body = $null; Error = $_.Exception.Message }
+    $code = 0; $err = $null
+    if ($_.Exception.Response) {
+      $code = [int]$_.Exception.Response.StatusCode
+      # Code d'erreur du serveur (ex. https_obligatoire, jeton_invalide) lu dans le corps de la réponse.
+      try { $txt = (New-Object IO.StreamReader($_.Exception.Response.GetResponseStream())).ReadToEnd(); $err = ($txt | ConvertFrom-Json).error } catch { }
+    }
+    return @{ Status = $code; Body = $null; Error = $_.Exception.Message; Code = $err }
   } catch {
     $code = 0
     if ($_.Exception.Response) { try { $code = [int]$_.Exception.Response.StatusCode } catch { } }
@@ -343,7 +347,17 @@ function Invoke-Enroll([string]$url, [string]$token) {
   Set-Transport $url
   if ($SygnxHome -eq (Join-Path $env:ProgramData 'Sygnx')) { Protect-Folder $SygnxHome } else { New-Item -ItemType Directory -Force -Path $SygnxHome | Out-Null }
   $r = Invoke-Api $url '/api/agent/enroll' ([ordered]@{ token = $token; agent = @{ version = $AgentVersion }; host = (Get-HostInfo) }) ''
-  if ($r.Status -ne 200) { Stop-WithError "enrôlement refusé (HTTP $($r.Status)) : jeton invalide, expiré ou déjà utilisé ? $($r.Error)" }
+  if ($r.Status -ne 200) {
+    switch ($r.Code) {
+      'https_obligatoire' { Stop-WithError "enrôlement refusé (HTTP $($r.Status), https_obligatoire) : le serveur n'accepte pas d'agent en HTTP. Utilisez l'adresse HTTPS de la console ; pour un test isolé seulement, mettez SYGNX_ALLOW_HTTP_AGENTS=1 dans le .env du serveur puis « docker compose up -d »." }
+      'jeton_invalide' { Stop-WithError "enrôlement refusé (HTTP $($r.Status), jeton_invalide) : jeton inconnu, expiré, révoqué ou déjà utilisé le nombre de fois prévu. Générez-en un nouveau dans « Déployer un agent »." }
+      'trop_de_tentatives' { Stop-WithError "enrôlement refusé (HTTP $($r.Status)) : trop de tentatives, réessayez dans une minute." }
+      default {
+        if ($r.Status -eq 0) { Stop-WithError "serveur injoignable à $url (adresse, port, pare-feu ou certificat ?) : $($r.Error)" }
+        Stop-WithError "enrôlement refusé (HTTP $($r.Status)$(if ($r.Code) { ", $($r.Code)" })) : $($r.Error)"
+      }
+    }
+  }
   $conf = [ordered]@{ url = $url; agentId = $r.Body.agentId; secret = (Protect-Secret ("{0}.{1}" -f $r.Body.agentId, $r.Body.secret)); interval = [int]$r.Body.interval; allowHttp = ($url -like 'http://*') }
   $conf | ConvertTo-Json -Compress | Set-Content -Path $ConfPath -Encoding UTF8
   Write-Log "machine enrôlée (identifiant $($r.Body.agentId))."

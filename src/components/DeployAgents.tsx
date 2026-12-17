@@ -8,7 +8,7 @@ import { api, errorText } from '../data/api';
 import { useRemote } from '../data/remote';
 import { DEMO, machines } from '../data/mock';
 
-interface Created { id: string; token: string; expiresAt: number; server: string; publicUrlSet: boolean; sha256?: { linux: string | null; windows: string | null } }
+interface Created { id: string; token: string; expiresAt: number; server: string; publicUrlSet: boolean; sha256?: { linux: string | null; windows: string | null }; httpAgents?: boolean }
 interface TokenRow { id: string; label: string; site: string; createdBy: string; createdAt: number; expiresAt: number; maxUses: number; uses: number; revoked: number }
 type Tab = 'linux' | 'windows' | 'mass';
 
@@ -197,7 +197,8 @@ export default function DeployAgents({ onClose }: { onClose: () => void }) {
       ) : cmd && (
         <div className="col" style={{ gap: 14 }}>
           <div className="verdict good"><ShieldCheck size={18} /><div><b>Jeton prêt</b> — valable jusqu'au {fmt.format(created.expiresAt)} pour {maxUses} machine(s). <span className="muted">Il ne sera plus affiché : copiez les commandes maintenant.</span></div></div>
-          {cmd.http && <div className="verdict crit"><AlertTriangle size={18} /><div><b>Console en HTTP.</b> <span className="muted">Acceptable pour un test local uniquement : en production, placez la console derrière HTTPS (deploy/nginx.conf) et définissez SYGNX_PUBLIC_URL.</span></div></div>}
+          {cmd.http && !created.httpAgents && !DEMO && <div className="verdict crit" role="alert"><AlertTriangle size={18} /><div><b>Ces commandes seront refusées (erreur 403 « https_obligatoire »).</b> <span className="muted">La console est en HTTP et le serveur n'accepte pas d'agent en HTTP, sauf depuis la machine du serveur hors Docker. Solution durable : passez la console en HTTPS (Paramètres › Domaine & HTTPS ou profil « https » de Docker Compose), puis régénérez la commande. Pour un test isolé uniquement : <span className="mono">SYGNX_ALLOW_HTTP_AGENTS=1</span> dans le <span className="mono">.env</span> du serveur, <span className="mono">docker compose up -d</span>, puis régénérez la commande.</span></div></div>}
+          {cmd.http && (created.httpAgents || DEMO) && <div className="verdict crit"><AlertTriangle size={18} /><div><b>Agents en HTTP autorisés (test).</b> <span className="muted">Le jeton et les journaux circulent en clair : réservez-le à un réseau de test isolé, puis passez la console en HTTPS.</span></div></div>}
           {!created.publicUrlSet && !cmd.http && <div className="faint" style={{ fontSize: 12.5 }}>Adresse utilisée : <span className="mono">{created.server}</span> (adresse de votre navigateur ; définissez SYGNX_PUBLIC_URL sur le serveur pour la fixer).</div>}
 
           <div className="deploy-os" role="tablist">
