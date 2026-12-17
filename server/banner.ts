@@ -3,8 +3,16 @@
 import { config, VERSION } from './config.ts';
 import { bootstrap } from './auth.ts';
 
-// Police matricielle 5 × 7 : chaque lettre est une grille de 7 lignes de 5 points.
-const FONT: Record<string, string[]> = {
+// Grande police 7 × 9 à traits doubles : chaque lettre est une grille de 9 lignes de 7 points.
+const BIG: Record<string, string[]> = {
+  S: ['.#####.', '##...##', '##.....', '##.....', '.#####.', '.....##', '.....##', '##...##', '.#####.'],
+  Y: ['##...##', '##...##', '.##.##.', '..###..', '..###..', '..###..', '..###..', '..###..', '..###..'],
+  G: ['.#####.', '##...##', '##.....', '##.....', '##..###', '##...##', '##...##', '##...##', '.#####.'],
+  N: ['##...##', '###..##', '###..##', '####.##', '##.####', '##..###', '##..###', '##...##', '##...##'],
+  X: ['##...##', '##...##', '.##.##.', '..###..', '...#...', '..###..', '.##.##.', '##...##', '##...##'],
+};
+// Petite police 5 × 7 pour les terminaux étroits.
+const SMALL: Record<string, string[]> = {
   S: ['.####', '#....', '#....', '.###.', '....#', '....#', '####.'],
   Y: ['#...#', '#...#', '.#.#.', '..#..', '..#..', '..#..', '..#..'],
   G: ['.####', '#....', '#....', '#.###', '#...#', '#...#', '.####'],
@@ -13,9 +21,36 @@ const FONT: Record<string, string[]> = {
 };
 const WORD = 'SYGNX';
 
-/** Rend le mot avec une cellule de `cell` caractères par point ; renvoie les lignes et leur largeur. */
-function render(on: string, off: string, gap: string): string[] {
-  return Array.from({ length: 7 }, (_, row) => [...WORD].map(ch => [...FONT[ch][row]].map(p => (p === '#' ? on : off)).join('')).join(gap).replace(/\s+$/, ''));
+type Paint = (s: string, letter: string) => string;
+interface Style { on: string; shade: string; off: string; gap: number; shadow: boolean }
+
+/**
+ * Compose le mot en matrice de points : un point plein par case allumée et, si demandé, une ombre portée
+ * en pointillés décalée d'une ligne et d'une colonne, qui donne du relief au logo.
+ */
+function render(font: Record<string, string[]>, st: Style, paint: Paint, dim: (s: string) => string): string[] {
+  const h = font[WORD[0]].length;
+  // Grille du mot entier : lettre propriétaire de chaque case allumée (ou '').
+  const grid: string[][] = Array.from({ length: h + 1 }, () => []);
+  for (const [i, ch] of [...WORD].entries()) {
+    for (let r = 0; r < h; r++) {
+      if (i) grid[r].push(...Array<string>(st.gap).fill(''));
+      for (const p of font[ch][r]) grid[r].push(p === '#' ? ch : '');
+    }
+  }
+  const w = Math.max(...grid.map(r => r.length)) + 1;
+  const lines: string[] = [];
+  for (let r = 0; r < (st.shadow ? h + 1 : h); r++) {
+    let line = '';
+    for (let c = 0; c < w; c++) {
+      const ch = grid[r]?.[c] ?? '';
+      if (ch) line += paint(st.on, ch);
+      else if (st.shadow && r > 0 && c > 0 && grid[r - 1]?.[c - 1]) line += dim(st.shade);
+      else line += st.off;
+    }
+    lines.push(line.replace(/\s+$/, ''));
+  }
+  return lines;
 }
 
 /** Largeur disponible : terminal réel, sinon COLUMNS, sinon prudence (journaux Docker préfixés par le nom du service). */
@@ -36,17 +71,27 @@ export function banner(info: { urls: string[]; envAdmin: boolean; setupCode: str
   const bold = (s: string) => (color ? `\x1b[1m${s}\x1b[0m` : s);
   const warn = (s: string) => (color ? `\x1b[33m${s}\x1b[0m` : s);
 
-  // Trois tailles : points espacés (58 colonnes), points serrés (33), puis le nom en une ligne.
-  const art = room >= 62 ? render('● ', '  ', '  ') : room >= 36 ? render('●', ' ', '  ') : room >= 29 ? render('█', ' ', ' ') : ['S · Y · G · N · X'];
+  const white = (s: string) => (color ? `\x1b[1;97m${s}\x1b[0m` : s);
+  const shade = (s: string) => (color ? `\x1b[38;5;25m${s}\x1b[0m` : s);
+  // Couleurs du logotype : « SYGN » en clair, « X » en bleu Sygnx.
+  const paint: Paint = (s, letter) => (letter === 'X' ? blue(s) : white(s));
+  // Quatre tailles selon la largeur : grande police espacée avec ombre (82 colonnes), grande police serrée
+  // avec ombre (44), petite police (29), puis le nom sur une ligne.
+  const art = room >= 84 ? render(BIG, { on: '● ', shade: '· ', off: '  ', gap: 2, shadow: true }, paint, shade)
+    : room >= 46 ? render(BIG, { on: '●', shade: '·', off: ' ', gap: 2, shadow: true }, paint, shade)
+    : room >= 29 ? render(SMALL, { on: '●', shade: '·', off: ' ', gap: 1, shadow: false }, paint, shade)
+    : [`${white('S · Y · G · N ·')} ${blue('X')}`];
+  // Largeur visible (sans les codes couleur) pour dimensionner le cadre.
+  const visible = (l: string) => l.split('\x1b').map((part, i) => (i ? part.slice(part.indexOf('m') + 1) : part)).join('').length;
 
-  const width = Math.min(Math.max(...art.map(l => l.length + 2), 40), Math.max(room, 20));
+  const width = Math.min(Math.max(...art.map(l => visible(l) + 2), 40), Math.max(room, 20));
   const rule = dim('─'.repeat(width));
   const wrap = (label: string, value: string) => {
-    const head = `  ${label.padEnd(16)}`;
+    const head = `  ${label.padEnd(19)}`;
     if (head.length + value.length <= width) return [head + bold(value)];
     return [`  ${label}`, `    ${bold(value)}`];
   };
-  const lines: string[] = ['', ...art.map(l => blue('  ' + l)), '', `  ${dim(`Security Operations · v${VERSION}`)}`, rule];
+  const lines: string[] = ['', ...art.map(l => '  ' + l), '', `  ${dim(`Security Operations · v${VERSION}`)}`, rule];
   for (const u of info.urls) lines.push(...wrap('Console', u));
   if (info.accountExists) lines.push(...wrap('Compte admin', 'déjà activé'));
   else if (info.envAdmin && config.admin) {
