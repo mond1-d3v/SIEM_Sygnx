@@ -1,76 +1,85 @@
 # Sécurité de Sygnx
 
-Ce document décrit les protections en place dans la console web (phase 1, maquette) et celles qu'il faudra ajouter côté serveur en phase 2.
-
-> **Phase 1** : aucune authentification réelle, aucune donnée envoyée. Toute la sécurité décrite ici concerne le navigateur et le serveur de fichiers statiques. Les contrôles d'accès réels (authentification, autorisations, limitation des tentatives) devront **toujours** être appliqués côté serveur : un contrôle fait seulement dans le navigateur se contourne.
-
-## 1. En-têtes HTTP
-
-Ils sont définis en un seul endroit, `security-headers.ts`, et appliqués :
-
-| Environnement | Comment |
-|---|---|
-| `npm run dev` | En-têtes de base (pas de CSP : le rechargement à chaud de React a besoin d'un script en ligne) |
-| `npm run preview` | Tous les en-têtes de production, sans HSTS (HTTP local) |
-| `dist/_headers` | Généré au build pour Netlify / Cloudflare Pages |
-| `deploy/nginx.conf` | Configuration nginx de production (valeurs recopiées, à garder synchronisées) |
-| `<meta>` dans `dist/index.html` | Copie de la CSP, en filet de sécurité si le serveur ne l'envoie pas |
-
-| En-tête | Valeur | Protège contre |
-|---|---|---|
-| `Content-Security-Policy` | `default-src 'none'`, scripts, styles, polices et connexions limités à la même origine, aucun script ni style en ligne | XSS, injection de ressources externes, exfiltration |
-| (CSP) `require-trusted-types-for 'script'` | `innerHTML`, `eval` et équivalents sont bloqués par le navigateur | XSS par le DOM |
-| (CSP) `frame-ancestors 'none'` + `X-Frame-Options: DENY` | La console ne peut pas être intégrée dans une iframe | Clickjacking |
-| `Strict-Transport-Security` | 2 ans, sous-domaines, preload | Rétrogradation vers HTTP |
-| `X-Content-Type-Options: nosniff` | | Interprétation d'un fichier sous un autre type |
-| `Referrer-Policy: no-referrer` | | Fuite d'URL internes vers d'autres sites |
-| `Permissions-Policy` | Caméra, micro, géolocalisation, paiement, USB… désactivés | Abus des API du navigateur |
-| `Cross-Origin-Opener/Embedder/Resource-Policy` | `same-origin` / `require-corp` | Attaques entre fenêtres, fuites par canaux auxiliaires (Spectre) |
-| `Cache-Control: no-store` sur la page | | Console restée dans le cache d'un poste partagé |
-
-Vérifié dans Chrome sur la build de production : les 15 pages se chargent sans violation CSP ni erreur, et une affectation `innerHTML` est bien refusée.
-
-## 2. Application
-
-- **Session** (`src/security/session.ts`) : identifiant aléatoire cryptographique et neuf à chaque connexion (contre la fixation de session), gardé dans `sessionStorage` (effacé à la fermeture de l'onglet). L'expiration suit les réglages *Sécurité & accès* : inactivité (30 min par défaut, alerte 1 min avant) et durée maximale (12 h). La déconnexion purge les données de l'application et se propage aux autres onglets.
-- **Stockage local** (`src/security/storage.ts`) : son contenu est traité comme une entrée non fiable. Les valeurs sont lues sans risque de plantage, puis validées (type, bornes, liste de valeurs). Les clés inconnues des paramètres sont ignorées, ce qui empêche la pollution de prototype. **Aucun secret n'est jamais écrit dans le stockage.**
-- **Connexion** : vrai formulaire (`method="post"`, donc jamais de mot de passe dans l'URL), attributs `autocomplete` corrects (`username`, `current-password`, `one-time-code`), message d'erreur générique (on ne dit pas si c'est l'identifiant ou le mot de passe qui est faux), mot de passe effacé de la mémoire dès l'étape suivante.
-- **Actions privilégiées** (correctifs root, pentest) : mot de passe et code TOTP jamais conservés, `autocomplete="off"` pour que le navigateur n'enregistre pas les mots de passe root.
-- **Journal d'activité** (`src/activity/journal.ts`) : chaque action est enregistrée avec l'horodatage, le compte, la session, la catégorie, la cible et le détail des valeurs modifiées (« ancienne → nouvelle »). Sont tracés : connexions (y compris les échecs), déconnexions, expirations de session, pages consultées, paramètres, scans, correctifs, pentests, inventaire, cartographie, intégrations et exports. Les entrées sont chaînées par SHA-256 : « Vérifier l'intégrité » détecte toute entrée modifiée, supprimée ou réordonnée. L'export CSV neutralise l'injection de formules (`=`, `+`, `-`, `@`). Le journal est aussi versé dans le Threat hunting (source `sygnx-audit`). Limite de la phase 1 : le journal est stocké dans le navigateur, et quelqu'un qui le réécrit entièrement en recalculant les empreintes passe la vérification. En phase 2, il doit être écrit côté serveur, en ajout seul.
-- **Inventaire modifiable** (`src/data/inventory.ts`) : noms d'hôte, adresses IPv4, CIDR et noms de site validés à la saisie et à la relecture du stockage ; noms et adresses uniques.
-- **Mode démo** (`src/security/storage.ts`) : la démo sans inscription écrit dans `sessionStorage` sous le préfixe `demo:`, jamais dans les données réelles. L'espace (réel ou démo) est figé au chargement de la page, et l'entrée comme la sortie rechargent la page après avoir attendu la fin des écritures du journal : une écriture asynchrone ne peut donc pas passer d'un espace à l'autre. Quitter la démo efface tout son espace.
-- **Correctifs** (`src/components/FixFlow.tsx`) : plan détaillé (étapes, changements avant → après, redémarrages, risque), simulation (dry-run), puis exécution avec MFA si privilégiée. Chaque étape est journalisée, et chaque correctif garde une procédure de retour arrière.
-- **Diagnostic d'exposition** (`src/data/exposure.ts`) : lancé uniquement sur un domaine dont la propriété est prouvée (DNS TXT ou fichier .well-known), après attestation d'autorisation journalisée (article 323-1 du Code pénal). Phase 1 : vérification et résultats simulés.
-- **Rapports exportés** (`src/lib/report.ts`) : HTML autonome, toutes les données échappées, avec une CSP propre au document (aucun script, aucune ressource externe). Les dossiers de preuves embarquent la dernière empreinte du journal (scellé).
-- **security.txt** (RFC 9116) : `public/.well-known/security.txt`, autorisé explicitement dans `deploy/nginx.conf`. **Contact et URL à remplacer avant la mise en production.**
-- **Anti-clickjacking côté script** : si la page est chargée dans un cadre, elle refuse de s'afficher.
-- **Aucun HTML brut** : pas de `dangerouslySetInnerHTML`, pas d'`eval` ; React échappe tout le texte affiché.
-- **Build** : pas de source maps en production, aucune ressource en `data:` sauf les logos SVG, pages chargées à la demande.
-- **Indexation** : `robots.txt` et `<meta name="robots" content="noindex">`, pour que la console ne soit pas indexée.
-
-## 3. Chaîne d'approvisionnement
-
-- `.npmrc` : `ignore-scripts=true`, donc aucun script d'installation de dépendance n'est exécuté. Seul `fsevents`, optionnel et propre à macOS, en a un. Il contient aussi `save-exact=true`.
-- `package-lock.json` versionné : installer avec `npm ci`.
-- `npm audit` : 0 vulnérabilité au 15/12/2026. À lancer en intégration continue.
-- Toutes les polices et tous les logos sont embarqués : aucun CDN tiers.
-
-## 4. À faire en phase 2 (backend)
-
-| Sujet | Exigence |
-|---|---|
-| Authentification | Session dans un cookie `HttpOnly; Secure; SameSite=Strict; __Host-` posé par le serveur. Jamais de jeton dans `localStorage`. |
-| MFA | TOTP / WebAuthn vérifiés côté serveur. Nouvelle demande MFA pour chaque action root ou pentest. |
-| Mots de passe | Hachage Argon2id, vérification HIBP par k-anonymat, longueur minimale 14 (réglage existant). |
-| Force brute | Limitation de débit et verrouillage progressif côté serveur (réglage « Verrouillage après échecs »). |
-| CSRF | Cookie `SameSite=Strict` + jeton anti-CSRF ou vérification de l'en-tête `Origin` sur toutes les requêtes qui modifient des données. |
-| Autorisations | Contrôle du rôle sur **chaque** requête API (le menu caché ne protège rien). |
-| Temps réel | WebSocket/SSE en `wss://` authentifié ; ajouter l'origine dans `connect-src`. |
-| Audit | Journal des actions inaltérable (ajout seul), horodaté, exportable vers le SIEM. |
-| Rapports CSP | Ajouter `report-to` pour recevoir les violations en production. |
+Sygnx est un outil de sécurité : il doit être plus exigeant que ce qu'il surveille. Ce document dit comment
+signaler une faille, ce qui protège la plateforme aujourd'hui, et ce qui reste à faire.
 
 ## Signaler une vulnérabilité
 
-À définir avant la mise en production : adresse de contact dédiée et fichier `/.well-known/security.txt` (RFC 9116).
+- **Ne publiez pas d'issue publique.** Utilisez le signalement privé de GitHub :
+  [Security › Report a vulnerability](https://github.com/mond1-d3v/SIEM_Sygnx/security/advisories/new).
+- Indiquez la version (`/healthz` ou pied du menu), les étapes pour reproduire et l'impact constaté.
+- Accusé de réception sous 72 h, premier diagnostic sous 7 jours, correctif ou mesure de contournement visé
+  sous 30 jours pour une faille grave. Vous êtes crédité dans le CHANGELOG si vous le souhaitez.
+- Recherche de bonne foi bienvenue sur **votre propre installation**. Pas de test sur l'installation d'un tiers,
+  pas d'accès aux données d'autrui, pas de déni de service.
 
-© 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Voir LICENSE.
+| Version | Correctifs de sécurité |
+|---|---|
+| 1.2.x | Oui |
+| < 1.2 | Non : mettez à jour |
+
+## Protections en place
+
+Chaque point ci-dessous est dans le code ; ceux marqués ✓ sont aussi couverts par `npm test`.
+
+**Comptes et sessions** (`server/auth.ts`, `server/security.ts`)
+- Mots de passe hachés avec scrypt (N = 2^15, r = 8, p = 1), politique de longueur et de diversité ✓.
+- Double authentification TOTP **obligatoire** pour tous les comptes, code non rejouable ✓.
+- Limitation des tentatives par adresse et par compte ✓, message d'erreur identique quel que soit le champ faux.
+- Session dans un cookie `HttpOnly; SameSite=Strict` (`__Host-` et `Secure` en HTTPS), jeton anti-CSRF exigé sur
+  toute requête qui modifie des données, expiration par inactivité et durée maximale.
+- Mot de passe initial aléatoire, affiché une seule fois et effacé après la première connexion.
+
+**Données** (`server/db.ts`, `server/security.ts`)
+- Secrets des connecteurs, clés et certificats chiffrés en AES-256-GCM ✓ ; dossier de données en droits 700.
+- Journal d'audit chaîné par SHA-256 ; des déclencheurs SQLite refusent toute modification ou suppression, et la
+  vérification détecte une entrée altérée ✓.
+- Requêtes SQL toujours paramétrées, y compris celles du langage de recherche ✓.
+
+**Console** (`security-headers.ts`)
+- CSP stricte (`default-src 'none'`, aucun script ni style en ligne) avec Trusted Types, `frame-ancestors 'none'`,
+  HSTS en HTTPS, `nosniff`, `no-referrer`, COOP/COEP/CORP.
+- Aucun `dangerouslySetInnerHTML` ni `eval` ; export CSV protégé contre l'injection de formules.
+- La démo ne contacte jamais le serveur : elle ne peut ni lire ni modifier des données réelles.
+
+**Agents** (`agent/`, `server/agents.ts`)
+- Enrôlement par jeton à durée et nombre d'utilisations limités ; chaque agent a ensuite son propre secret.
+- HTTPS obligatoire pour les agents (sauf en local ou avec `SYGNX_ALLOW_HTTP_AGENTS=1`).
+- **Aucune exécution de commande à distance.** Les seules actions possibles sont `refresh`, `updates-check` et
+  `logs-flush`, vérifiées sur liste blanche par le serveur et par l'agent.
+- Un agent révoqué reçoit `410` et se désinstalle.
+
+**Fonctions actives**
+- Diagnostic d'exposition et test web uniquement sur un domaine dont la propriété est prouvée (enregistrement DNS
+  TXT ou fichier `.well-known`), après une attestation d'autorisation enregistrée dans le journal.
+- Expressions régulières des règles personnalisées vérifiées contre le ReDoS.
+
+**Chaîne d'approvisionnement**
+- Serveur sans aucune dépendance npm à l'exécution (Node et `node:sqlite` uniquement).
+- `.npmrc` : `ignore-scripts=true` et `save-exact=true` ; installation avec `npm ci`.
+- Intégration continue : tests, typecheck, lint, build, construction Docker et démarrage « healthy ».
+
+## Modèle de menace de l'agent
+
+| Menace | Ce qui la limite aujourd'hui | Reste à faire |
+|---|---|---|
+| Le serveur Sygnx est compromis et veut prendre la main sur les machines | L'agent n'exécute rien qui vienne du serveur ; liste blanche de 3 actions | — |
+| Un attaquant usurpe le serveur pendant l'installation | HTTPS, certificat vérifié par `curl` et PowerShell | Paquets signés et empreinte SHA-256 à côté de chaque commande |
+| Un attaquant vole le secret d'un agent | Il peut seulement envoyer de faux événements pour cette machine ; révocation en un clic | Rotation automatique du secret |
+| L'agent envoie des données sensibles | Lignes de commande Windows filtrées sur la machine ; aucun contenu de fichier | Liste de champs envoyés documentée par source |
+| Un administrateur malveillant efface ses traces | Journal d'audit chaîné non modifiable par l'application | Export horodaté vers un stockage externe |
+
+## Limites connues
+
+- **Pas encore d'audit de sécurité indépendant.** Il est prévu avant toute mise en production à grande échelle.
+- La clé de chiffrement des secrets est stockée dans le dossier de données : protégez ce dossier et ses sauvegardes
+  comme le serveur lui-même.
+- Les publications ne sont pas encore signées (cosign) et ne fournissent pas de SBOM.
+- Pas de SSO : comptes locaux avec MFA uniquement.
+
+## Avant de mettre Sygnx en production
+
+1. Placez la console derrière HTTPS (profil `https` de Docker Compose, nginx, ou certificat importé).
+2. Remplacez le contact de `public/.well-known/security.txt` par celui de votre organisation.
+3. Limitez l'accès réseau à la console aux postes d'administration.
+4. Sauvegardez le volume ou le dossier de données, chiffré.

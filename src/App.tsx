@@ -309,7 +309,7 @@ export default function App() {
                 </div>
               )}
             </div>
-            <button className="ab-btn hide-sm" aria-label="Aide" onClick={() => toast('Documentation : docs.sygnx.example (phase 2)', 'info')}><HelpCircle size={17} /></button>
+            <a className="ab-btn hide-sm" aria-label="Documentation" title="Documentation" href="https://github.com/mond1-d3v/SIEM_Sygnx#readme" target="_blank" rel="noopener noreferrer"><HelpCircle size={17} /></a>
             <div style={{ position: 'relative' }}>
               <button className="ab-btn" style={{ padding: 2 }} onClick={toggle('user')} aria-label="Mon compte"><UserAvatar me login={me.login} name={me.name} size={32} /></button>
               {pop === 'user' && (

@@ -2,6 +2,39 @@
 
 Numérotation `vX.Y.Z` : Z = mise à jour mineure, Y = mise à jour majeure, X = refonte complète.
 
+## v1.2.0 — 17/12/2026
+
+Repositionnement : l'outil NIS2 des PME sans équipe sécurité.
+
+**Détection**
+- Plusieurs règles par événement : la plus grave est retenue, les autres restent visibles.
+- Moteur de corrélation : force brute Windows et SSH, password spraying, connexion réussie après une série
+  d'échecs, verrouillages répétés ; fenêtres glissantes et déduplication.
+- Nouvelles règles : RDP depuis Internet, suppression des clichés instantanés (T1490), PowerShell encodé,
+  journal système effacé, Defender désactivé, tâche planifiée créée, mot de passe réinitialisé.
+- Chaque règle a son explication « en clair » : ce qui s'est passé, pour vous, quoi faire, commande, vérification.
+
+**Recherche et incidents**
+- Recherche côté serveur sur tout l'historique (index plein texte FTS5, alias ECS, pagination, histogramme) ;
+  statistiques pré-agrégées par heure et index composites pour le tableau de bord.
+- Page Incidents : regroupement par machine et technique, statut, responsable, commentaires, chronologie, export.
+
+**Agents 1.2.0**
+- Windows : ouvertures de session RDP, lignes de commande suspectes (filtrées sur la machine), tâches planifiées,
+  réinitialisations de mot de passe, journal effacé, Defender désactivé.
+
+**Honnêteté du produit**
+- Licence FSL-1.1-ALv2 (Apache 2.0 au bout de deux ans) à la place de la licence propriétaire.
+- Espace réel limité aux pages alimentées par de vraies données ; les autres restent dans la démo.
+- Réglages sans effet marqués « Prévu » ; tarifs publics et onglet Abonnement retirés ; « Confiance & tarifs »
+  devient « Programme pilote » avec la liste exhaustive des connexions sortantes.
+- Mentions de copyright par fichier et certificat d'authenticité retirés.
+
+**Qualité**
+- 46 tests `node:test` (syslog, règles, corrélation, langage de recherche, intégration, primitives de sécurité)
+  avec des événements anonymisés ; intégration continue GitHub Actions.
+- `server/drivers.ts` découpé en modules ; README et SECURITY.md réécrits.
+
 ## v1.1.0 — 16/12/2026
 
 - Installation Docker : `docker compose up -d` construit et lance tout Sygnx (conteneur sans privilèges, volume de données, syslog, HTTPS automatique facultatif avec Caddy), écran de démarrage « SYGNX » en points adapté à la largeur du terminal.

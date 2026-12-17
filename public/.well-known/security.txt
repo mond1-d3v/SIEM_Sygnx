@@ -1,7 +1,6 @@
 # Politique de divulgation des vulnérabilités de Sygnx (RFC 9116).
-# À REMPLACER avant la mise en production : adresse de contact et URL canoniques réelles.
-Contact: mailto:security@sygnx.example
+# Pour une installation en production, remplacez Contact par l'adresse de votre organisation.
+Contact: https://github.com/mond1-d3v/SIEM_Sygnx/security/advisories/new
 Expires: 2027-12-15T00:00:00.000Z
 Preferred-Languages: fr, en
-Canonical: https://sygnx.example/.well-known/security.txt
-Policy: https://sygnx.example/confiance
+Policy: https://github.com/mond1-d3v/SIEM_Sygnx/blob/main/SECURITY.md
