@@ -13,7 +13,7 @@
 #  - seules les actions d'une liste blanche peuvent être demandées par la console (aucune commande arbitraire).
 
 $ErrorActionPreference = 'Stop'
-$AgentVersion = '1.2.0'
+$AgentVersion = '1.2.1'
 $Preset = @{ Url = '__SYGNX_URL__'; Token = '__SYGNX_TOKEN__'; AllowHttp = '__SYGNX_ALLOW_HTTP__' }
 
 function Get-Opt([string]$name, [string]$preset) {

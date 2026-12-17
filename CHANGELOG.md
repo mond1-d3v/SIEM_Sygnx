@@ -2,6 +2,16 @@
 
 Numérotation `vX.Y.Z` : Z = mise à jour mineure, Y = mise à jour majeure, X = refonte complète.
 
+## v1.2.1 — 17/12/2026
+
+- Cartographie de retour dans l'espace réel : machines remontées par les agents, une zone par site, et
+  « où ça coince » d'un coup d'œil — machines avec incident ouvert cerclées de rouge avec leur nombre
+  d'incidents, machines hors ligne grisées, compteur par zone, bandeau « machines à regarder », incidents
+  ouverts dans la fiche de la machine.
+- Enrôlement des agents : un refus est expliqué (HTTPS requis, jeton invalide, trop de tentatives, serveur
+  injoignable) au lieu d'un « jeton invalide » trompeur ; la console prévient avant la copie qu'une commande
+  sera refusée quand elle est en HTTP. Agents 1.2.1.
+
 ## v1.2.0 — 17/12/2026
 
 Repositionnement : l'outil NIS2 des PME sans équipe sécurité.

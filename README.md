@@ -5,7 +5,7 @@
 <p align="center">
 <a href="https://github.com/mond1-d3v/SIEM_Sygnx/actions/workflows/tests.yml"><img src="https://github.com/mond1-d3v/SIEM_Sygnx/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-FSL--1.1--ALv2-blue" alt="Licence FSL-1.1-ALv2"></a>
-<img src="https://img.shields.io/badge/version-1.2.0-informational" alt="Version 1.2.0">
+<img src="https://img.shields.io/badge/version-1.2.1-informational" alt="Version 1.2.1">
 <img src="https://img.shields.io/badge/node-%E2%89%A5%2022-339933" alt="Node 22 ou plus">
 </p>
 
@@ -14,7 +14,7 @@ détecte ce qui compte pour une PME (force brute, accès RDP depuis Internet, su
 antivirus désactivé…) et **explique chaque alerte en clair** : ce qui s'est passé, ce que ça change pour vous,
 quoi faire, la commande exacte et comment vérifier que c'est réglé. Vos journaux restent chez vous.
 
-> **Statut : 1.2.0, programme pilote.** Le cœur (collecte, détection, recherche, incidents, score, conformité)
+> **Statut : 1.2.1, programme pilote.** Le cœur (collecte, détection, recherche, incidents, score, conformité)
 > fonctionne et est testé ; les réglages qui ne font encore rien sont marqués « Prévu » dans la démo et absents
 > de l'espace réel. Sygnx n'a pas encore été audité par un tiers : voir [SECURITY.md](SECURITY.md).
 
@@ -34,6 +34,7 @@ quoi faire, la commande exacte et comment vérifier que c'est réglé. Vos journ
 | **Collecte** | Agents Linux et Windows (lecture seule), syslog UDP/TCP/TLS (FortiGate, pfSense, Cisco, UniFi…), Filebeat et Winlogbeat, 22 API (Microsoft 365, Okta, AWS, GitHub…), webhooks entrants authentifiés. |
 | **Détection** | Règles intégrées pour les cas PME, plusieurs règles par événement (la plus grave l'emporte), **corrélation** : seuils (≥ 10 échecs en 5 min), comptage distinct (password spraying), séquences (échecs puis réussite), déduplication. Règles de l'organisation en expressions régulières vérifiées contre le ReDoS. |
 | **Recherche** | Côté serveur sur tout l'historique : `host:dc01 level>=10 source.ip:203.0.113.5 "mot de passe" -user:svc_*`, index plein texte SQLite FTS5, alias ECS, pagination, histogramme, export CSV. |
+| **Cartographie** | Plan du parc construit à partir des agents (une zone par site), modifiable à la souris ; machines avec incident ouvert cerclées de rouge, machines hors ligne grisées, liste de ce qui est à regarder en premier. |
 | **Incidents** | Alertes regroupées par machine et technique MITRE ATT&CK : statut, responsable, commentaires, chronologie, export Markdown ; chaque changement entre dans le journal d'audit chaîné. |
 | **En clair** | Pour chaque règle : ce qui s'est passé, pour vous, quoi faire, commande, comment vérifier. |
 | **Posture** | Score /100 vérifié par l'agent, mises à jour de sécurité en attente (KB, CVE, paquets) enrichies CISA KEV, EPSS et CVSS NVD, audit Active Directory, exposition externe d'un domaine **dont la propriété est prouvée**. |
@@ -82,6 +83,10 @@ En production : `deploy/sygnx.service` derrière `deploy/nginx.conf`, ou un cert
    avec un jeton à durée et nombre d'utilisations limités :
    - Linux (systemd) : `curl -fsSL https://…/agent/install.sh | sudo SYGNX_URL=… SYGNX_TOKEN=… bash -s -- install`
    - Windows (PowerShell administrateur) : `$env:SYGNX_URL='…'; $env:SYGNX_TOKEN='…'; irm https://…/agent/install.ps1 | iex`
+
+   Les agents exigent une console en **HTTPS** : une console en HTTP les refuse (403 `https_obligatoire`), sauf
+   depuis la machine du serveur hors Docker. Pour un test isolé uniquement, `SYGNX_ALLOW_HTTP_AGENTS=1` dans
+   `.env` puis `docker compose up -d`.
 
    Le script est servi par votre propre serveur Sygnx (dossier `agent/` de ce dépôt). La fenêtre affiche son
    empreinte SHA-256 et une variante de commande qui la vérifie avant d'exécuter quoi que ce soit. Des paquets
