@@ -36,6 +36,7 @@ Repositionnement : l'outil NIS2 des PME sans équipe sécurité.
 - 49 tests `node:test` (syslog, règles, corrélation, langage de recherche, intégration, primitives de sécurité)
   avec des événements anonymisés ; intégration continue GitHub Actions.
 - `server/drivers.ts` découpé en modules ; README et SECURITY.md réécrits.
+- Écran de démarrage du serveur redessiné : logo en points à traits doubles avec ombre portée.
 
 ## v1.1.0 — 16/12/2026
 
