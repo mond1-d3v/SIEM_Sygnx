@@ -5,9 +5,9 @@ import { toast } from '../components/toast';
 import { record, useJournal, CATEGORY_LABEL, type Entry } from '../activity/journal';
 import { Level } from '../components/level';
 import { logs as seed, events24h, ruleMeta, logSource, DEMO, type LogLine } from '../data/mock';
-import { refresh, useRemote } from '../data/remote';
 import { download } from '../activity/journal';
 import { PAGE_HELP } from '../data/help';
+import RealSearch from './Search';
 
 const LEVELS = ['critical', 'error', 'warning', 'info', 'debug'] as const;
 const explain: Record<string, string> = {
@@ -38,12 +38,12 @@ const fromJournal = (e: Entry): LogLine => ({
   fields: { user: e.login, category: CATEGORY_LABEL[e.category], result: e.result, session: e.session, ...(e.changes?.length ? { changes: e.changes.join(' | ') } : {}) },
 });
 
-export default function Logs() {
+/** Espace réel : recherche côté serveur. Démo : flux simulé filtré localement (aucune requête). */
+export default function Logs() { return DEMO ? <DemoLogs /> : <RealSearch />; }
+
+function DemoLogs() {
   const journal = useJournal();
-  useRemote(); // espace réel : redessine à chaque nouvel instantané de l'API
-  const [demoRows, setRows] = useState<LogLine[]>(seed);
-  // Espace réel : uniquement les événements envoyés par les agents (le tableau est mis à jour sur place par remote.ts).
-  const rows = DEMO ? demoRows : [...seed];
+  const [rows, setRows] = useState<LogLine[]>(seed);
   const [levels, setLevels] = useState<string[]>([...LEVELS]);
   const [q, setQ] = useState('');
   const [source, setSource] = useState('all');
@@ -52,7 +52,6 @@ export default function Logs() {
 
   useEffect(() => {
     if (!tail) return;
-    if (!DEMO) { const t = setInterval(() => { if (!document.hidden) void refresh(); }, 5000); return () => clearInterval(t); }
     const t = setInterval(() => {
       const f = fake[Math.floor(Math.random() * fake.length)];
       setRows(r => [{ ...f, id: Date.now(), ts: stamp(new Date()) }, ...r].slice(0, 80));
@@ -60,8 +59,8 @@ export default function Logs() {
     return () => clearInterval(t);
   }, [tail]);
 
-  // Démo : les actions de la console sont mêlées aux logs. Espace réel : elles sont dans Accès & traçabilité (journal serveur).
-  const all = [...(DEMO ? journal.slice(-100).reverse().map(fromJournal) : []), ...rows];
+  // Démo : les actions de la console sont mêlées aux logs.
+  const all = [...journal.slice(-100).reverse().map(fromJournal), ...rows];
   const sources = ['all', ...new Set(all.map(r => r.source))];
   const filtered = all.filter(r => levels.includes(r.level) && (source === 'all' || r.source === source) &&
     (!q || `${r.msg} ${r.host} ${r.source} ${Object.values(r.fields).join(' ')}`.toLowerCase().includes(q.toLowerCase())));
@@ -70,7 +69,7 @@ export default function Logs() {
   return (
     <>
       <div className="page-head">
-        <div><h1 className="page-title">Threat hunting<Help text={PAGE_HELP.logs} label="Threat hunting" /></h1><p className="page-sub">Recherche, filtrage et lecture assistée de tous les événements de sécurité</p></div>
+        <div><h1 className="page-title">Recherche<Help text={PAGE_HELP.logs} label="Recherche" /></h1><p className="page-sub">Recherche, filtrage et lecture assistée de tous les événements de sécurité</p></div>
         <div className="page-actions">
           <button className="btn" onClick={() => setTail(t => !t)}>{tail ? <Pause size={15} /> : <Play size={15} />}{tail ? 'Pause' : 'Flux direct'}</button>
           <button className="btn" onClick={() => { exportCsv(filtered); record({ category: 'export', action: `Export CSV du threat hunting (${filtered.length} lignes)`, changes: q ? [`Filtre : ${q}`] : undefined }); toast('Export CSV généré (' + filtered.length + ' lignes)'); }}><Download size={15} />Exporter</button>
@@ -103,7 +102,7 @@ export default function Logs() {
               <Fragment key={r.id}>
                 <tr className="clickable" onClick={() => setOpen(open === r.id ? null : r.id)}>
                   <td className="faint">{open === r.id ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</td>
-                  <td className="mono faint" style={{ whiteSpace: 'nowrap' }}>{r.ts.includes('/') || !DEMO ? r.ts : `14/12 ${r.ts}`}</td>
+                  <td className="mono faint" style={{ whiteSpace: 'nowrap' }}>{r.ts.includes('/') ? r.ts : `14/12 ${r.ts}`}</td>
                   <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{r.host}</td>
                   <td><div className="row" style={{ gap: 7 }}><BrandIcon name={logSource[r.source] ?? 'linux'} size={20} /><span className="mono" style={{ fontSize: 11.5 }}>{r.source}</span></div></td>
                   <td style={{ maxWidth: 480 }}>{r.msg}</td>

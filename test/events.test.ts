@@ -21,12 +21,13 @@ test('10 échecs + 1 réussite : événements, alertes de corrélation et incide
   const cor = db.prepare("SELECT rule, rlevel FROM events WHERE source = 'correlation' ORDER BY id").all() as { rule: string; rlevel: number }[];
   assert.deepEqual(cor.map(r => r.rule), ['SX-COR-1001', 'SX-COR-1004']);
   // Les deux alertes (niveau ≥ 10) portent sur T1110 / dc01 : un seul incident.
-  const inc = db.prepare('SELECT * FROM incidents').all() as { host: string; technique: string; count: number; level: number; ips: string }[];
+  const inc = db.prepare('SELECT * FROM incidents').all() as { host: string; technique: string; count: number; level: number; ips: string; rule: string }[];
   assert.equal(inc.length, 1);
   assert.equal(inc[0].host, 'dc01');
   assert.equal(inc[0].technique, 'T1110');
   assert.equal(inc[0].count, 2);
   assert.equal(inc[0].level, 13);
+  assert.equal(inc[0].rule, 'SX-COR-1004'); // la règle la plus grave nomme l'incident
   assert.deepEqual(JSON.parse(inc[0].ips), ['203.0.113.45']);
 });
 

@@ -3,7 +3,8 @@
 /** Une page de la console : à quoi elle sert. */
 export const PAGE_HELP: Record<string, string> = {
   machines: "Inventaire de toutes les machines surveillées (serveurs, postes, hyperviseurs, pare-feu). Un agent est le petit programme installé sur chaque machine qui remonte ses journaux et son état.",
-  logs: "Le threat hunting consiste à fouiller les journaux pour trouver une attaque passée inaperçue. Filtrez par machine, niveau ou mot-clé, puis ouvrez un événement pour voir son détail.",
+  logs: "Fouillez tout l'historique des journaux pour trouver une attaque passée inaperçue. Tapez du texte libre ou des filtres (host:srv01, level>=10, source.ip:1.2.3.4), puis ouvrez un événement : Sygnx explique ce qui s'est passé, quoi faire et comment vérifier.",
+  incidents: "Les alertes graves sont regroupées en incidents par machine et par technique d'attaque. Prenez un incident en charge, commentez, passez-le à Résolu ou Faux positif : chaque étape est horodatée et tracée dans le journal d'audit, ce qui sert de preuve de traitement (NIS2).",
   dashboards: 'Des vues prêtes à l’emploi sur un sujet précis (authentifications, pare-feu, Windows…), pour suivre une tendance sans écrire de requête.',
   topology: 'La carte de votre infrastructure : zones réseau, machines et flux entre elles. Repérez d’un coup d’œil ce qui est exposé et ce qui communique avec quoi.',
   posture: 'Votre note de sécurité sur 100 et la liste des points à corriger, classés par gain de points. Chaque correctif est simulé avant d’être appliqué et peut être annulé.',
@@ -24,7 +25,7 @@ export const PAGE_HELP: Record<string, string> = {
   connectors: 'Les intégrations de Sygnx avec vos outils. « API » : Sygnx lit les journaux de l’outil avec un jeton en lecture seule. « Webhook » : l’outil envoie ses événements à Sygnx (URL + jeton secret). « Tickets » : une alerte élevée ouvre un ticket. « Via syslog » / « Via l’agent » : l’équipement envoie ses journaux. « Bientôt » : intégration prévue, rien n’est collecté.',
   audit: 'Qui s’est connecté, d’où, et ce que chacun a fait dans la console. Le journal est chaîné cryptographiquement : une ligne modifiée ou supprimée se voit immédiatement.',
   settings: 'Réglages de l’organisation, de la sécurité des comptes, de la collecte, des alertes et de la rétention. Les valeurs imposées par la politique de sécurité sont verrouillées.',
-  trust: 'Où sont hébergées vos données, comment Sygnx se protège lui-même et combien il coûte.',
+  trust: 'Le programme pilote, où vont vos données, ce que l\'agent peut et ne peut pas faire, et comment Sygnx se protège lui-même.',
 };
 
 /** Termes et indicateurs utilisés dans la console. */

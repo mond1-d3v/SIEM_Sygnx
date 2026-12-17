@@ -99,7 +99,7 @@ export default function Login({ onLogin, onDemo, serverDown }: { onLogin: (user:
             {['proxmox', 'vmware', 'windows', 'ubuntu', 'aws', 'azure', 'kubernetes', 'fortinet', 'suricata', 'trivy'].map(n => <BrandIcon key={n} name={n} size={38} />)}
           </div>
         </div>
-        <div className="row" style={{ gap: 18, fontSize: 12, color: '#7c8aa5' }}><span className="row" style={{ gap: 6 }}><ShieldCheck size={14} />Hébergé en France</span><span>Chiffrement AES-256</span><span>Conforme RGPD</span><a href="#trust" className="row" style={{ gap: 6, color: 'inherit' }}><BadgeCheck size={14} />Confiance & tarifs</a></div>
+        <div className="row" style={{ gap: 18, fontSize: 12, color: '#7c8aa5' }}><span className="row" style={{ gap: 6 }}><ShieldCheck size={14} />Installé chez vous, vos journaux restent chez vous</span><span>MFA obligatoire</span><a href="#trust" className="row" style={{ gap: 6, color: 'inherit' }}><BadgeCheck size={14} />Programme pilote</a></div>
       </div>
       <div className="login-form">
         <div className="login-card">

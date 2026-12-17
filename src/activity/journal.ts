@@ -10,7 +10,7 @@ import { isDemo, isPlainObject, readJson, writeJson } from '../security/storage'
 import { api } from '../data/api';
 import { getSession } from '../security/session';
 
-export type Category = 'auth' | 'navigation' | 'config' | 'scan' | 'remediation' | 'pentest' | 'inventory' | 'topology' | 'integration' | 'export' | 'dashboard' | 'hunting'
+export type Category = 'auth' | 'navigation' | 'config' | 'scan' | 'remediation' | 'pentest' | 'inventory' | 'topology' | 'integration' | 'export' | 'dashboard' | 'hunting' | 'incident'
   | 'exposure' | 'compliance' | 'identity' | 'resilience' | 'onboarding' | 'demo' | 'catalog' | 'access';
 export type Result = 'success' | 'failed' | 'info';
 
@@ -34,7 +34,7 @@ export interface Entry {
 export const CATEGORY_LABEL: Record<Category, string> = {
   auth: 'Authentification', navigation: 'Navigation', config: 'Paramètres', scan: 'Scans', remediation: 'Correctifs',
   pentest: 'Pentest', inventory: 'Inventaire', topology: 'Cartographie', integration: 'Intégrations', export: 'Exports',
-  dashboard: 'Tableaux de bord', hunting: 'Threat hunting',
+  dashboard: 'Tableaux de bord', hunting: 'Recherche', incident: 'Incidents',
   exposure: 'Exposition externe', compliance: 'Conformité', identity: 'Active Directory', resilience: 'Résilience', onboarding: 'Configuration initiale', demo: 'Démo', catalog: 'Catalogue', access: 'Droits & rôles',
 };
 

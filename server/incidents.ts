@@ -56,7 +56,11 @@ export function attach(e: { id: number; host: string; ts: number; rule: { id: st
   if (open) {
     grow.run(e.rule.level, addTo(open.users, e.fields.user), addTo(open.ips, e.fields.src_ip), e.ts, e.ts, now, open.id);
     link.run(open.id, e.id);
-    if (e.rule.level > open.level) note.run(open.id, now, 'système', 'event', `Gravité relevée à ${e.rule.level} : ${e.rule.title ?? e.rule.id}`);
+    if (e.rule.level > open.level) {
+      // La règle la plus grave donne son nom et son explication à l'incident.
+      db.prepare('UPDATE incidents SET rule = ?, title = ? WHERE id = ?').run(e.rule.id, `${e.rule.title ?? e.rule.id} — ${e.host}`.slice(0, 200), open.id);
+      note.run(open.id, now, 'système', 'event', `Gravité relevée à ${e.rule.level} : ${e.rule.title ?? e.rule.id}`);
+    }
     return open.id;
   }
   const what = technique ? `${MITRE_NAMES[technique] ?? technique} (${technique})` : (e.rule.title ?? e.rule.id);

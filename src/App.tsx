@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Server, ScrollText, LayoutGrid, Radar, Network, ShieldCheck, Bug, Activity, Swords, FileCode2,
   Store, Plug, UserCheck, Settings, Search, Bell, Sun, Moon, Menu, ChevronDown, ChevronRight, Clock, RefreshCw, HelpCircle,
   LogOut, User, KeyRound, Check, Building2, CornerDownLeft, Bug as BugIcon,
-  Rocket, Globe, Users, PackageCheck, Radio, LifeBuoy, Scale, Umbrella, FileText, BadgeCheck, Compass, Sparkles, X, Smile, Eye, Lock,
+  Rocket, Globe, Siren, Users, PackageCheck, Radio, LifeBuoy, Scale, Umbrella, FileText, BadgeCheck, Compass, Sparkles, X, Smile, Eye, Lock,
 } from 'lucide-react';
 import { Toaster, SygnxLogo, SevBadge } from './components/ui';
 import { toast } from './components/toast';
@@ -53,6 +53,7 @@ const PAGES = {
   Trust: () => import('./pages/Trust'),
   Services: () => import('./pages/Services'),
   LogSources: () => import('./pages/LogSources'),
+  Incidents: () => import('./pages/Incidents'),
 };
 const Dashboard = lazy(PAGES.Dashboard);
 const Machines = lazy(PAGES.Machines);
@@ -78,42 +79,47 @@ const Compliance = lazy(PAGES.Compliance);
 const Insurance = lazy(PAGES.Insurance);
 const Report = lazy(PAGES.Report);
 const Trust = lazy(PAGES.Trust);
+const Incidents = lazy(PAGES.Incidents);
 
-type Route = NavItem & { el: ComponentType };
-const groups: { name: string; items: Route[] }[] = [
+// demo : page visible uniquement dans la démo. L'espace réel se limite aux pages entièrement alimentées par le serveur et les agents :
+// une page réelle est réelle ou masquée, jamais à moitié factice.
+type Route = NavItem & { el: ComponentType; demo?: true };
+const allGroups: { name: string; items: Route[] }[] = [
   { name: 'Supervision', items: [
     { id: 'overview', label: "Vue d'ensemble", icon: LayoutDashboard, el: Dashboard },
     { id: 'machines', label: 'Agents & actifs', icon: Server, el: Machines, badge: { n: 41 } },
-    { id: 'logs', label: 'Threat hunting', icon: ScrollText, el: Logs, badge: { n: 7, tone: 'crit' } },
-    { id: 'dashboards', label: 'Tableaux de bord', icon: LayoutGrid, el: Dashboards },
-    { id: 'topology', label: 'Cartographie', icon: Network, el: Topology },
+    { id: 'incidents', label: 'Incidents', icon: Siren, el: Incidents, badge: { n: 2, tone: 'crit' } },
+    { id: 'logs', label: 'Recherche', icon: ScrollText, el: Logs },
+    { id: 'dashboards', label: 'Tableaux de bord', icon: LayoutGrid, el: Dashboards, demo: true },
+    { id: 'topology', label: 'Cartographie', icon: Network, el: Topology, demo: true },
   ] },
   { name: 'Sécurité', items: [
-    { id: 'posture', label: 'Posture & correctifs', icon: ShieldCheck, el: Posture, badge: { n: 2, tone: 'crit' } },
-    { id: 'exposure', label: 'Exposition externe', icon: Globe, el: Exposure },
+    { id: 'posture', label: 'Score & correctifs', icon: ShieldCheck, el: Posture, badge: { n: 2, tone: 'crit' } },
     { id: 'cves', label: 'Vulnérabilités', icon: Bug, el: Cves, badge: { n: 'KEV 2', tone: 'warn' } },
+    { id: 'exposure', label: 'Exposition externe', icon: Globe, el: Exposure },
     { id: 'ad', label: 'Active Directory', icon: Users, el: ActiveDirectory },
-    { id: 'resilience', label: 'Résilience rançongiciel', icon: LifeBuoy, el: Resilience },
-    { id: 'scans', label: 'Scans', icon: Radar, el: Scans },
-    { id: 'pentest', label: 'Pentest', icon: Swords, el: Pentest },
-    { id: 'hardening', label: 'Hardening & IaC', icon: FileCode2, el: Hardening },
-    { id: 'apis', label: 'Santé des API', icon: Activity, el: Apis },
+    { id: 'resilience', label: 'Résilience rançongiciel', icon: LifeBuoy, el: Resilience, demo: true },
+    { id: 'scans', label: 'Scans', icon: Radar, el: Scans, demo: true },
+    { id: 'pentest', label: 'Contrôle de configuration web', icon: Swords, el: Pentest, demo: true },
+    { id: 'hardening', label: 'Hardening & IaC', icon: FileCode2, el: Hardening, demo: true },
+    { id: 'apis', label: 'Santé des API', icon: Activity, el: Apis, demo: true },
   ] },
-  { name: 'Gouvernance', items: [
-    { id: 'compliance', label: 'Conformité', icon: Scale, el: Compliance },
-    { id: 'insurance', label: 'Assurance cyber', icon: Umbrella, el: Insurance },
+  { name: 'Conformité', items: [
+    { id: 'compliance', label: 'Conformité NIS2', icon: Scale, el: Compliance },
     { id: 'report', label: 'Rapport de direction', icon: FileText, el: Report },
+    { id: 'insurance', label: 'Assurance cyber', icon: Umbrella, el: Insurance, demo: true },
   ] },
   { name: 'Plateforme', items: [
-    { id: 'catalog', label: 'Catalogue', icon: Store, el: Catalog },
     { id: 'sources', label: 'Sources de journaux', icon: Radio, el: LogSources },
     { id: 'connectors', label: 'Connecteurs', icon: Plug, el: Connectors },
+    { id: 'catalog', label: 'Catalogue', icon: Store, el: Catalog, demo: true },
     { id: 'services', label: 'Services & mises à jour', icon: PackageCheck, el: Services },
     { id: 'audit', label: 'Accès & traçabilité', icon: UserCheck, el: AuditPage },
     { id: 'settings', label: 'Paramètres', icon: Settings, el: SettingsPage },
-    { id: 'trust', label: 'Confiance & tarifs', icon: BadgeCheck, el: Trust },
+    { id: 'trust', label: 'Programme pilote', icon: BadgeCheck, el: Trust },
   ] },
 ];
+const groups = isDemo() ? allGroups : allGroups.map(g => ({ ...g, items: g.items.filter(i => !i.demo) })).filter(g => g.items.length);
 const all = groups.flatMap(g => g.items.map(i => ({ ...i, group: g.name })));
 
 export default function App() {
@@ -145,7 +151,7 @@ export default function App() {
   const realBadge = (id: string): NavItem['badge'] => {
     const kev = cves.filter(c => c.kev).length, crit = findings.filter(f => f.sev === 'critical').length;
     if (id === 'machines') return fleet.length ? { n: fleet.length } : undefined;
-    if (id === 'logs') return alertLevels24h.critical ? { n: alertLevels24h.critical, tone: 'crit' } : undefined;
+    if (id === 'incidents') return alertLevels24h.critical ? { n: alertLevels24h.critical, tone: 'crit' } : undefined;
     if (id === 'posture') return crit ? { n: crit, tone: 'crit' } : undefined;
     if (id === 'cves') return kev ? { n: `KEV ${kev}`, tone: 'warn' } : undefined;
     return undefined;
