@@ -91,7 +91,7 @@ const allGroups: { name: string; items: Route[] }[] = [
     { id: 'incidents', label: 'Incidents', icon: Siren, el: Incidents, badge: { n: 2, tone: 'crit' } },
     { id: 'logs', label: 'Recherche', icon: ScrollText, el: Logs },
     { id: 'dashboards', label: 'Tableaux de bord', icon: LayoutGrid, el: Dashboards, demo: true },
-    { id: 'topology', label: 'Cartographie', icon: Network, el: Topology, demo: true },
+    { id: 'topology', label: 'Cartographie', icon: Network, el: Topology },
   ] },
   { name: 'Sécurité', items: [
     { id: 'posture', label: 'Score & correctifs', icon: ShieldCheck, el: Posture, badge: { n: 2, tone: 'crit' } },

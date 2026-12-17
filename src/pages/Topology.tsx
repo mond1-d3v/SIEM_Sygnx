@@ -1,6 +1,6 @@
 import { PAGE_HELP } from '../data/help';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
-import { Globe, Network, RefreshCw, Maximize2, Minimize2, Cloud, Router, X, Pencil, RotateCcw, Plus, Move, Link2, Wand2, AlertTriangle, Trash2 } from 'lucide-react';
+import { Globe, Network, RefreshCw, Maximize2, Minimize2, Cloud, Router, X, Pencil, RotateCcw, Plus, Move, Link2, Wand2, AlertTriangle, Trash2, Siren, CheckCircle2, WifiOff } from 'lucide-react';
 import { Card, BrandIcon, Meter, SevBadge, Segmented, Modal, IconTile, Help } from '../components/ui';
 import { scoreColor, kindMeta } from '../components/meta';
 import { toast } from '../components/toast';
@@ -16,6 +16,7 @@ import { persisted, useStore } from '../lib/persisted';
 import { isPlainObject, readJson } from '../security/storage';
 import { record, diff } from '../activity/journal';
 import { useLive } from '../live';
+import { useOpenIncidents, type Inc } from '../data/incidents';
 
 /* ------------------------------------------------------------------ Géométrie et disposition */
 const W = 1200, H_MIN = 760;
@@ -120,12 +121,13 @@ type Drag = { kind: 'node' | 'zone' | 'resize'; id: string; cx: number; cy: numb
 
 export default function Topology() {
   const live = useLive();
+  const openInc = useOpenIncidents();
   const remote = useRemote();
   const assets = useAssets();
   const inv = useInventory();
   const stored = useStore(layoutStore);
   const [raw, setLayout] = useState<Layout>(stored);
-  const [sel, setSel] = useState<string | null>(DEMO ? 'm9' : 'core');
+  const [sel, setSel] = useState<string | null>(DEMO ? 'm9' : null);
   const [layer, setLayer] = useState('logique');
   const [editM, setEditM] = useState<Asset | null>(null);
   const [editZ, setEditZ] = useState<ZoneDef | 'new' | null>(null);
@@ -298,6 +300,16 @@ export default function Topology() {
   const selSpecial = sel && isSpecial(sel) ? sel : undefined;
   const closePanel = () => { setSel(null); setChanges(null); };
 
+  /* -------------------------------------------------------------- Où ça coince : incidents ouverts, machines hors ligne, score faible */
+  const incOf = (a: Asset): Inc[] => openInc.filter(i => { const h = i.host.toLowerCase(); return h === a.name.toLowerCase() || h === a.origName.toLowerCase(); });
+  const problems = assets.map(a => {
+    const inc = incOf(a); const off = a.status === 'offline'; const weak = a.score < 60;
+    const level = Math.max(0, ...inc.map(i => i.level));
+    return { a, inc, off, weak, level, rank: (inc.length ? 100 + level : 0) + (off ? 50 : 0) + (weak ? 10 : 0) };
+  }).filter(p => p.rank > 0).sort((x, y) => y.rank - x.rank);
+  const problemOf = (id: string) => problems.find(p => p.a.id === id);
+  const zoneProblems = (zid: string) => problems.filter(p => p.a.zone === zid).length;
+
   return (
     <>
       <div className="page-head">
@@ -312,6 +324,18 @@ export default function Topology() {
       </div>
       {!DEMO && !fleet.length && <Card style={{ marginBottom: 16 }}><EmptyFleet compact what="machines et leurs zones" /></Card>}
       <div className="grid g-12">
+        {assets.length > 0 && <Card className="c-12" style={{ padding: '12px 16px' }}>
+          {problems.length ? <div className="row wrap" style={{ gap: 8 }}>
+            <b className="row" style={{ gap: 6, color: 'var(--crit-ink)', fontSize: 13.5 }}><AlertTriangle size={16} />{problems.length} machine{problems.length > 1 ? 's' : ''} à regarder</b>
+            {problems.slice(0, 8).map(p => (
+              <button key={p.a.id} className={`chip ${sel === p.a.id ? 'on' : ''}`} onClick={() => setSel(p.a.id)} title="Afficher sur la carte">
+                {p.inc.length ? <Siren size={13} color="var(--crit)" /> : p.off ? <WifiOff size={13} /> : <AlertTriangle size={13} color="var(--warn)" />}
+                <b>{p.a.name}</b>
+                <span className="faint">{[p.inc.length && `${p.inc.length} incident${p.inc.length > 1 ? 's' : ''} (niv. ${p.level})`, p.off && 'hors ligne', p.weak && `score ${p.a.score}`].filter(Boolean).join(' · ')}</span>
+              </button>))}
+            {problems.length > 8 && <span className="faint" style={{ fontSize: 12.5 }}>+ {problems.length - 8} autres</span>}
+          </div> : <div className="row" style={{ gap: 8, color: 'var(--good)', fontSize: 13.5 }}><CheckCircle2 size={16} /><b>Rien à signaler</b><span className="faint">aucun incident ouvert, toutes les machines répondent.</span></div>}
+        </Card>}
         <Card className="c-12" style={{ padding: 12 }}>
           <div ref={wrap} className={full ? 'topo-full' : ''}>
             <div ref={canvas} className={`topo ${motion ? '' : 'still'}`} onPointerMove={move} onPointerUp={end} onPointerCancel={end}
@@ -319,7 +343,7 @@ export default function Topology() {
               {zones.map(z => { const r = layout.zones[z.id]; if (!r) return null; return (
                 <div key={z.id} className={`topo-zone ${sel === 'zone:' + z.id ? 'on' : ''}`} style={{ left: `${r.x / W * 100}%`, top: `${r.y / H * 100}%`, width: `${r.w / W * 100}%`, height: `${r.h / H * 100}%`, ['--zc' as string]: z.color }}>
                   <div className="topo-zone-head" onPointerDown={begin('zone', z.id)} title="Glisser pour déplacer la zone et ses machines · cliquer pour la modifier">
-                    <Move size={11} />{z.label}{layer === 'physique' && z.site && <span className="topo-site">{z.site}</span>}
+                    <Move size={11} />{z.label}{layer === 'physique' && z.site && <span className="topo-site">{z.site}</span>}{zoneProblems(z.id) > 0 && <span className="topo-zone-alert" title="Machines à regarder dans cette zone"><AlertTriangle size={10} />{zoneProblems(z.id)}</span>}
                   </div>
                   <div className="topo-resize" onPointerDown={begin('resize', z.id)} title="Agrandir / réduire" aria-label={`Redimensionner ${z.label}`} />
                 </div>); })}
@@ -338,8 +362,9 @@ export default function Topology() {
               {nodeIds.map(id => {
                 const p = pos(id); const mm = byId[id];
                 const risk = mm && layer === 'risques' ? (mm.score < 60 ? 'var(--crit)' : mm.score < 80 ? 'var(--warn)' : 'var(--good)') : undefined;
+                const pb = problemOf(id);
                 return (
-                  <button key={id} ref={el => { nodeEls.current[id] = el; }} className={`topo-node ${sel === id ? 'on' : ''} ${changes?.id === id ? 'moved' : ''}`} onPointerDown={begin('node', id)}
+                  <button key={id} ref={el => { nodeEls.current[id] = el; }} className={`topo-node ${sel === id ? 'on' : ''} ${changes?.id === id ? 'moved' : ''} ${pb?.inc.length ? 'alert' : ''} ${mm?.status === 'offline' ? 'off' : ''}`} onPointerDown={begin('node', id)}
                     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel(id); } }}
                     style={{ left: `${p.x / W * 100}%`, top: `${p.y / H * 100}%`, borderColor: sel === id ? undefined : risk }} aria-label={nodeName(id)}>
                     {mm ? <MachineAvatar m={mm} size={30} /> : <SpecialIcon k={SPECIAL[id as Special]!.icon} />}
@@ -348,6 +373,7 @@ export default function Topology() {
                       <div className="faint" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>{mm ? (mm.status === 'offline' ? `${mm.ip} · hors ligne` : `${mm.ip} · CPU ${(live.byId[mm.id]?.cpu ?? 0).toFixed(0)} %`) : SPECIAL[id as Special]?.sub}</div>
                     </div>
                     {mm && <span className={`status-dot ${mm.status === 'online' ? 'good' : mm.status === 'warning' ? 'warn' : 'off'}`} style={{ marginLeft: 'auto' }} />}
+                    {pb && pb.inc.length > 0 && <span className="topo-badge" title={`${pb.inc.length} incident(s) ouvert(s), niveau ${pb.level}`}><Siren size={10} />{pb.inc.length}</span>}
                   </button>
                 );
               })}
@@ -392,6 +418,14 @@ export default function Topology() {
                       <Meter label="CPU" right={`${live.byId[m.id].cpu.toFixed(0)} %`} value={live.byId[m.id].cpu} />
                       <Meter label="RAM" right={`${live.byId[m.id].ram.toFixed(0)} %`} value={live.byId[m.id].ram} />
                     </div>}
+                    {m && incOf(m).length > 0 && <div style={{ marginBottom: 14 }}>
+                      <div className="row" style={{ gap: 6, marginBottom: 6, color: 'var(--crit-ink)' }}><Siren size={14} /><b style={{ fontSize: 13 }}>Incidents ouverts · {incOf(m).length}</b></div>
+                      <div className="list">{incOf(m).map(i => (
+                        <a key={i.id} className="list-row" style={{ padding: '6px 0', textDecoration: 'none', color: 'inherit' }} href="#incidents">
+                          <span className={`badge ${i.level >= 12 ? 'crit' : 'warn'}`}>niv. {i.level}</span><span style={{ fontSize: 12.5 }}>{i.title.replace(` — ${i.host}`, '')}</span>
+                          <span className="faint" style={{ marginLeft: 'auto', fontSize: 11.5, whiteSpace: 'nowrap' }}>{i.statusLabel}</span>
+                        </a>))}</div>
+                    </div>}
                     {m && <>
                       <div className="row" style={{ marginBottom: 10 }}><b style={{ fontSize: 13 }}>Score sécurité</b><b style={{ marginLeft: 'auto', fontSize: 18, color: scoreColor(m.score) }}>{m.score}/100</b></div>
                       <div className="list">
@@ -408,7 +442,8 @@ export default function Topology() {
             <span><i style={{ background: 'var(--accent)' }} />Lien LAN</span><span><i style={{ background: 'var(--s2)' }} />Lien WAN</span>
             <span><i style={{ background: 'var(--s7)' }} />Tunnel VPN</span><span><i style={{ background: 'var(--crit)' }} />Lien en erreur</span>
             <span className="faint">Le défilement va de l'équipement amont vers celui qui en dépend</span>
-            <span style={{ marginLeft: 'auto' }} className="faint">{nodeIds.length} nœuds · {zones.length} zones · {new Set(assets.map(a => a.site)).size} sites · 1 cloud</span>
+            <span><i style={{ background: 'var(--crit)', borderRadius: 4 }} />Incident ouvert</span>
+            <span style={{ marginLeft: 'auto' }} className="faint">{nodeIds.length} nœuds · {zones.length} zones · {new Set(assets.map(a => a.site)).size} sites{DEMO ? ' · 1 cloud' : ''}</span>
           </div>
         </Card>
       </div>
