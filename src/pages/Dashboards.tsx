@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { useState } from 'react';
 import { Plus, X, Hash, LineChart as LineIcon, BarChart3, ListOrdered, Gauge, PieChart, Search, Share2, Pencil } from 'lucide-react';
 import { Card, Modal, LineChart, StackedBars, Ring, Donut, Segmented, AnimatedNumber, IconTile, Help } from '../components/ui';

@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Voir LICENSE et AUTHENTICITY.md.
 // Crédits et mentions de propriété affichés dans l'application (connexion, menu, page Confiance, console du navigateur).
 export const CREDITS = {
   product: 'Sygnx',
@@ -6,7 +5,7 @@ export const CREDITS = {
   handle: 'mond1-d3v',
   year: 2026,
   repo: 'https://github.com/mond1-d3v/SIEM_Sygnx',
-  license: 'Logiciel propriétaire — tous droits réservés',
+  license: 'Licence FSL-1.1-ALv2 (Apache 2.0 au bout de 2 ans)',
 } as const;
 export const copyright = `© ${CREDITS.year} ${CREDITS.author} (${CREDITS.handle})`;
 

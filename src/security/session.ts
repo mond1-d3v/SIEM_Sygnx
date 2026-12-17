@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Session de la maquette (phase 1).
 // Aucun secret n'est stocké : seulement un identifiant aléatoire et des horodatages, dans sessionStorage
 // (propre à l'onglet, effacé à sa fermeture). L'expiration suit les réglages « Sécurité & accès » :

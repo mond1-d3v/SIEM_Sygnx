@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Petit magasin d'état partagé, persistant dans localStorage et synchronisé entre onglets.
 // Toute valeur relue est validée (le stockage est une entrée non fiable).
 import { useSyncExternalStore } from 'react';

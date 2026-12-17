@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Analyses Trivy (Aqua Security, open source) lancées par le serveur Sygnx :
 //  - images de conteneurs (registre public ou privé) : vulnérabilités des paquets système et applicatifs ;
 //  - fichiers d'infrastructure (Dockerfile, docker-compose, Kubernetes, Terraform…) : erreurs de configuration.

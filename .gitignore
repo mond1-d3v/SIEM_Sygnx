@@ -32,3 +32,6 @@ server-data
 .env.*
 # .env est versionné volontairement : il ne contient que les identifiants de PREMIÈRE connexion
 # (changement obligatoire à la première connexion). Ne jamais y ajouter de secret durable.
+
+# Planches de marque (fichiers de travail, hors dépôt)
+brand/

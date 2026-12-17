@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Identité de l'organisation (en-tête des documents officiels) et référentiels de conformité suivis.
 // Espace réel : conservés par le serveur (/api/kv, réservé aux administrateurs, tracé). Démo : valeurs fictives locales.
 import { useSyncExternalStore } from 'react';

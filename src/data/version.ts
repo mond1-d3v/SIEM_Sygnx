@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Version publiée de Sygnx (vérifiée par le serveur) : partagée par le bandeau et la page Services & mises à jour.
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';

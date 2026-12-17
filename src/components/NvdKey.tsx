@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Clé API NVD (NIST) : facultative, elle accélère ~10× la récupération des scores CVSS officiels.
 // Espace réel : la clé est testée auprès de la NVD par le serveur, puis chiffrée ; elle n'est plus jamais affichée.
 // Démo : rien n'est envoyé ni enregistré.

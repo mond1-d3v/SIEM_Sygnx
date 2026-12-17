@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Catalogue de l'espace réel : uniquement ce qui fonctionne vraiment.
 //  1. Outils installés par l'agent Sygnx (paquets officiels de la distribution, téléchargement signé Microsoft) ;
 //  2. Fonctions intégrées à Sygnx (pages de la console) ;

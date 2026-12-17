@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Générateur de QR code (ISO/IEC 18004, mode octet, correction d'erreur M), sans dépendance.
 // Sert à enregistrer le secret TOTP dans une application d'authentification. Rendu en SVG par le composant <QrCode>.
 

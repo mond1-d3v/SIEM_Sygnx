@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Client de l'API Sygnx (espace réel). Même origine uniquement (CSP connect-src 'self'), cookie de session HttpOnly
 // géré par le navigateur, jeton anti-CSRF envoyé dans un en-tête sur toutes les requêtes qui modifient.
 

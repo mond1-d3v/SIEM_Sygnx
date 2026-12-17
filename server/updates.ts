@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Versions et mises à jour :
 //  - version du produit Sygnx (vX.Y.Z : Z mineure, Y majeure, X refonte) et détection d'une nouvelle publication
 //    (GitHub Releases du dépôt, ou manifeste JSON indiqué par SYGNX_UPDATE_URL) → bandeau dans la console ;

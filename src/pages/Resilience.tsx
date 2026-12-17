@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { useEffect, useState } from 'react';
 import { HardDriveDownload, Lock, Unlock, Cloud, ShieldCheck, ShieldAlert, PlayCircle, Wand2, History, CheckCircle2, XCircle, Timer, Download, Loader2, Plus, Trash2, ClipboardCheck } from 'lucide-react';
 import { Card, Ring, Modal, IconTile, Help, ExportButton } from '../components/ui';

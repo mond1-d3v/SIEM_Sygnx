@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Source unique des en-têtes de sécurité HTTP de la console.
 // Utilisée par vite.config.ts (serveur de dev, `vite preview`, fichier `_headers` généré au build).
 // deploy/nginx.conf en reprend les valeurs : toute modification ici doit y être reportée.

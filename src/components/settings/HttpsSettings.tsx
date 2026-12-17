@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Paramètres › Domaine & HTTPS : adresse publique de la console et certificat, avec les trois façons de passer en production.
 import { useCallback, useEffect, useState, type ChangeEvent } from 'react';
 import { Lock, Globe, Upload, Trash2, Loader2, CheckCircle2, AlertTriangle, Copy, Save, ShieldCheck, RotateCcw } from 'lucide-react';

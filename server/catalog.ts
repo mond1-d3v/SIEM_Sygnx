@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Catalogue : installation réelle d'outils de sécurité sur les machines, par l'agent Sygnx.
 // Seuls les noms d'outils de la liste ci-dessous peuvent être demandés ; l'agent applique sa propre liste blanche
 // (paquets officiels de la distribution sous Linux, téléchargement signé Microsoft ou réglages natifs sous Windows).

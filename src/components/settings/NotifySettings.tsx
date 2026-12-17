@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Paramètres › Notifications : canaux d'alerte réels (e-mail SMTP, Teams, Slack, Mattermost, Discord, webhook)
 // et modèles de messages personnalisables (HTML pour l'e-mail, Markdown pour les messageries).
 // L'aperçu HTML est rendu par le serveur dans une iframe isolée (sandbox sans script, CSP « default-src 'none' »).

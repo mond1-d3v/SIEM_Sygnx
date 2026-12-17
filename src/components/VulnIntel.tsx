@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Veille vulnérabilités : catalogue CISA KEV complet et fiche de n'importe quelle CVE (CVSS NVD, EPSS FIRST, KEV).
 // Espace réel : données officielles servies par le serveur Sygnx. Démo : données fictives générées localement.
 import { useEffect, useMemo, useState } from 'react';

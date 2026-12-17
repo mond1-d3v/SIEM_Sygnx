@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Version du produit, injectée à la compilation depuis package.json (voir vite.config.ts).
 // Numérotation : vX.Y.Z — Z = mise à jour mineure, Y = mise à jour majeure, X = refonte complète.
 declare const __SYGNX_VERSION__: string;

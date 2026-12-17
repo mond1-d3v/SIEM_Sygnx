@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Analyse d'images de conteneurs avec Trivy, exécuté par le serveur Sygnx (espace réel) ; résultats factices dans la démo.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Box, Search, Loader2, Flame, CheckCircle2, XCircle, Clock, ExternalLink, AlertTriangle } from 'lucide-react';

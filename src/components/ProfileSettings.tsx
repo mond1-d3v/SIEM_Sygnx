@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Paramètres › Mon profil : choix de l'avatar, et source des photos de profil (annuaire / fournisseur d'identité).
 import { Check, ImageOff, Plug } from 'lucide-react';
 import { Card, BrandIcon, Help } from './ui';

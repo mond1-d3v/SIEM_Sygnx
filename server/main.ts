@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Serveur Sygnx : console web + API + réception des agents. Aucune dépendance (Node ≥ 22.13, SQLite intégré).
 //   npm run build && npm run server
 import { createServer as createHttp, type IncomingMessage, type ServerResponse } from 'node:http';

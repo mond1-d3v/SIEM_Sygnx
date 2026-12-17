@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { currentUser } from '../data/remote';
 import { Delegation } from '../components/Delegation';
 import { PAGE_HELP } from '../data/help';

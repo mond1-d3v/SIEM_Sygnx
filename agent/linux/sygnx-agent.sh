@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 # SYGNX_AGENT_SCRIPT — Agent Sygnx pour Linux (Debian, Ubuntu, RHEL, Rocky, Alma, Fedora, Proxmox…)
 #
 # Installation (root) :

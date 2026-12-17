@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Petits documents d'organisation partagés par toute l'équipe (registre des sauvegardes, attestations de conformité…).
 // Clés en liste blanche, taille bornée, écriture réservée aux administrateurs et tracée dans le journal.
 import { db } from './db.ts';

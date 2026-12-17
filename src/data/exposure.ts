@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Diagnostic d'exposition externe à partir d'un nom de domaine.
 //
 // Cadre légal : analyser un système sans autorisation est puni par l'article 323-1 du Code pénal.

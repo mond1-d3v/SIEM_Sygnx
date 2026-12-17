@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Gestion des accès (ISO 27001 A.5.15 à A.5.18, A.8.2, A.8.5, A.8.15) : cycle de vie des comptes, sessions actives,
 // réinitialisation des identifiants, revue périodique des accès, recherche et export du journal d'audit.
 // Chaque action est tracée dans le journal en ajout seul chaîné par SHA-256 (audit.ts).

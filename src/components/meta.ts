@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Constantes et fonctions partagées par les composants (séparées des composants pour le rechargement à chaud).
 import { AlertOctagon, AlertTriangle, AlertCircle, Info, CheckCircle2, Server, Monitor, ShieldHalf, HardDrive, Layers, Box, Cpu } from 'lucide-react';
 import type { Kind } from '../data/mock';

@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { readRaw, writeRaw } from './security/storage';
 
 /** Thème réellement affiché. */

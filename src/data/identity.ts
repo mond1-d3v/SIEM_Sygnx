@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Identité des utilisateurs : état des connecteurs, avatar choisi et synchronisation des photos de profil.
 import { persisted, useStore } from '../lib/persisted';
 import { isPlainObject, isDemo } from '../security/storage';

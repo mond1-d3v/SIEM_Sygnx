@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Paramètres › Conformité & documents : référentiels suivis (seuls ceux-ci apparaissent dans l'onglet Conformité)
 // et identité de l'organisation reprise dans l'en-tête des documents officiels.
 import { useState } from 'react';

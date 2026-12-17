@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Supprime définitivement un compte (et ses sessions). Le journal d'activité, en ajout seul, garde la trace de ses actions.
 //   npm run user:delete -- <identifiant>
 import { db } from '../server/db.ts';

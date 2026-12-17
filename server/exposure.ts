@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Diagnostic d'exposition externe : collecte réelle, côté serveur, de ce qu'un attaquant voit depuis Internet.
 //
 // Cadre légal (art. 323-1 du Code pénal) : un domaine n'est analysé qu'après preuve de propriété

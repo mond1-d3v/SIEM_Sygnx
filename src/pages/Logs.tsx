@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { Fragment, useEffect, useState } from 'react';
 import { Search, Download, Pause, Play, ChevronDown, ChevronRight, Lightbulb, Filter, Save } from 'lucide-react';
 import { Card, StackedBars, BrandIcon, Help } from '../components/ui';

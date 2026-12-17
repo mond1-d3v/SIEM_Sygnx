@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Résilience face aux rançongiciels : sauvegardes, tests de restauration et verdict « redémarrer en 48 h ».
 // Règle de référence 3-2-1-1-0 : 3 copies, 2 supports, 1 hors site, 1 immuable ou hors ligne, 0 erreur de restauration.
 import { useMemo } from 'react';

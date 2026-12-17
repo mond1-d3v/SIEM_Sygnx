@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Services & mises à jour : version de Sygnx, outils utilisés par le serveur (Trivy, base Trivy, flux KEV / EPSS)
 // et mise à jour en un clic. Chaque mise à jour demande une confirmation explicite et est tracée dans le journal.
 import { useCallback, useEffect, useState } from 'react';

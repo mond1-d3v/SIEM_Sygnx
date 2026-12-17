@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Catalogue de services (phase 1 : données fictives). Chaque service s'installe sur des machines choisies,
 // puis se configure « à la sauce » de l'entreprise : réglages propres à sa catégorie, réglages communs,
 // consignes internes. L'état installé + configuré est persistant et chaque changement est tracé au journal.

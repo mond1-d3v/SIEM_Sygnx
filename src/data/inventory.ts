@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Inventaire modifiable : machines (nom, IP, site, zone) et zones réseau.
 // Les données d'origine (mock.ts) ne sont jamais modifiées : seules les surcharges sont enregistrées,
 // ce qui permet de revenir à l'état initial. Phase 2 : ces modifications passeront par l'API (CMDB).

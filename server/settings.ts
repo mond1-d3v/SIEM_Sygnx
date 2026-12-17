@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Réglages de la plateforme réellement appliqués par le serveur (Paramètres › Règles & alertes, Rétention, Scans, Pentest) :
 //  - règles : seuil d'alerte, déduplication des notifications, règles intégrées désactivables / niveau ajustable, règles de l'organisation ;
 //  - rétention : purge horaire des événements, métriques, tâches et résultats de scans ; gel légal ; le journal d'audit n'est jamais purgé ;

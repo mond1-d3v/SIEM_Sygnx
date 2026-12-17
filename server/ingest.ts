@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Collecte sans agent Sygnx :
 //  - récepteurs syslog (UDP, TCP, TCP + TLS ; RFC 3164 et RFC 5424) pour pare-feu, commutateurs, routeurs, NAS, serveurs rsyslog ;
 //  - point d'entrée compatible Elasticsearch « _bulk » pour Filebeat et Winlogbeat (sortie output.elasticsearch).

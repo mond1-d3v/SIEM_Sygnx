@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Métriques temps réel.
 // - Démo : simulateur (marche aléatoire autour des valeurs de base de chaque machine).
 // - Espace réel : valeurs et historiques envoyés par les agents (instantané de l'API, actualisé toutes les 15 s).

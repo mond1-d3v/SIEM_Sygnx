@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // État de la clé API NVD (jamais la clé elle-même : le serveur ne renvoie que ses 4 derniers caractères).
 import { useEffect, useState } from 'react';
 import { api } from './api';

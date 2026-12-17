@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { createContext, useContext } from 'react';
 export const RANGES = [
   { id: '15m', label: '15 dernières minutes' }, { id: '1h', label: 'Dernière heure' }, { id: '24h', label: '24 dernières heures' },

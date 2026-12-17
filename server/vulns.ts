@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Vulnérabilités : mises à jour de sécurité remontées par les agents (KB + CVE sous Windows, paquets sous Debian/Ubuntu,
 // CVE sous RHEL/Fedora), enrichies par trois sources publiques officielles :
 //  - CISA KEV (Known Exploited Vulnerabilities) : catalogue complet des failles activement exploitées, téléchargé chaque jour ;

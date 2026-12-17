@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Moteur des connecteurs (page Connecteurs) :
 //  - pull   : interrogation périodique de l'API de l'éditeur (curseur conservé : rien n'est lu deux fois) ;
 //  - push   : webhooks entrants sur /api/hooks/<connecteur>, authentifiés par jeton ou signature HMAC ;

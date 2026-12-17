@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Console ouverte en HTTP sur une adresse autre que localhost (VM de test, réseau local) : le navigateur n'y expose
 // ni navigator.clipboard ni crypto.subtle (« contexte non sécurisé »). Solutions de secours pour que la console
 // reste utilisable ; en HTTPS ou sur localhost, les API natives sont utilisées telles quelles.

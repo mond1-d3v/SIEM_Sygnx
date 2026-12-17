@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Rôles délégués (option, désactivée par défaut) : un super administrateur crée des rôles d'administration
 // par domaine (RH, sécurité, infrastructure…) avec des permissions précises, et les attribue aux comptes.
 // Phase 1 : appliqué à l'interface (menus, pages). Phase 2 : appliqué côté serveur sur chaque appel d'API.

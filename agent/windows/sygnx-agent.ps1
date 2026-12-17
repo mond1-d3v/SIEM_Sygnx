@@ -1,5 +1,4 @@
-﻿# © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
-# SYGNX_AGENT_SCRIPT - Agent Sygnx pour Windows (Windows 10/11, Windows Server 2016+ ; PowerShell 5.1 ou 7)
+﻿# SYGNX_AGENT_SCRIPT - Agent Sygnx pour Windows (Windows 10/11, Windows Server 2016+ ; PowerShell 5.1 ou 7)
 #
 # Installation (PowerShell en administrateur) :
 #   $env:SYGNX_URL='https://<console>'; $env:SYGNX_TOKEN='sgx_...'; irm https://<console>/agent/install.ps1 | iex

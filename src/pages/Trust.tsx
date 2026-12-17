@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { MapPin, Server, ShieldCheck, Bug, FileText, Lock, Check, ArrowLeft, Building, Eye, Clock3, Sparkles } from 'lucide-react';
 import { CREDITS, copyright } from '../lib/credits';
 import { Card, IconTile, SygnxLogo, Help } from '../components/ui';

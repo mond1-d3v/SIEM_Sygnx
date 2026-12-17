@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Générateur PDF autonome (aucune dépendance, aucun réseau) : transforme le HTML des rapports Sygnx
 // — produit par nos propres gabarits, voir report.ts — en un vrai document PDF A4 paginé.
 // Le HTML est lu par un petit analyseur à balises connues : rien n'est interprété par le navigateur,

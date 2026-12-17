@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Client SMTP minimal sans dépendance : TLS implicite (465) ou STARTTLS (587), AUTH PLAIN / LOGIN, message
 // multipart (texte + HTML) encodé en base64. Certificat du serveur toujours vérifié ; aucune authentification en clair.
 import { connect as netConnect, type Socket } from 'node:net';

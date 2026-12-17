@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Parcours commun des correctifs : plan → simulation (dry-run) → autorisation → exécution, puis retour arrière.
 // Utilisé par Posture, Audit Active Directory et Résilience rançongiciel.
 import { currentUser } from '../data/remote';

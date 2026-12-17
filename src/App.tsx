@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { lazy, startTransition, Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
 import {
   LayoutDashboard, Server, ScrollText, LayoutGrid, Radar, Network, ShieldCheck, Bug, Activity, Swords, FileCode2,

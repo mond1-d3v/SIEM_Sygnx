@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Crée une invitation (code d'activation à usage unique, valable 72 h) directement dans la base du serveur.
 // Utile pour créer un compte sans passer par la console (premier accès, compte de secours, compte de test).
 //   npm run user:invite -- <identifiant> "<Nom affiché>" [admin|user]

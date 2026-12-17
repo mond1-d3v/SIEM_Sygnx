@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Accès au stockage du navigateur sans jamais faire planter l'application.
 // Le contenu de localStorage / sessionStorage est contrôlable par l'utilisateur (ou par une extension) :
 // il est traité comme une entrée non fiable, analysé sans exception et validé avant usage.

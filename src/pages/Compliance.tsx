@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { useState } from 'react';
 import { Scale, Download, FileSignature, ArrowRight, Building2, Undo2, Settings2, Loader2 } from 'lucide-react';
 import { Card, Ring, Modal, IconTile, Help, ExportButton } from '../components/ui';

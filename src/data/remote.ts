@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Espace réel : charge l'instantané de l'API et remplace SUR PLACE le contenu des tableaux de src/data/mock.ts
 // (vides au chargement). Les pages lisent toujours les mêmes exports ; l'application se redessine à chaque mise à jour.
 // En mode démo, rien n'est chargé : les données fictives restent en place.

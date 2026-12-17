@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Paramètres › Utilisateurs & rôles › Rôles délégués (option super administrateur).
 import { currentUser } from '../data/remote';
 import { Fragment, useState } from 'react';

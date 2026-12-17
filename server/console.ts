@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // API de lecture de la console : instantané (machines, constats, journaux, statistiques), recherche d'événements, journal d'activité.
 import { vulns, feedsInfo, refreshFeeds, kevCatalog, lookup, CVE_RE, nvdKey, nvdKeySource, NVD_KEY_RE, testNvdKey, saveNvdKey } from './vulns.ts';
 import { allow } from './security.ts';

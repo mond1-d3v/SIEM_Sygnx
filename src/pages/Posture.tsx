@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { useState } from 'react';
 import { Wand2, CheckCircle2, Download, TrendingUp, History, FileText } from 'lucide-react';
 import { Card, Ring, SevBadge, LineChart, Meter, Help, ExportButton } from '../components/ui';

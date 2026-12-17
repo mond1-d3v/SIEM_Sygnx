@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Audit Active Directory (données de démonstration, domaine corp.local).
 // Score de santé sur 100 inspiré des audits de type PingCastle : chaque anomalie retire des points.
 // Les chemins d'attaque relient un point d'entrée réaliste aux « Admins du domaine » ; corriger une anomalie

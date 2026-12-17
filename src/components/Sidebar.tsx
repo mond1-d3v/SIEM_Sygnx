@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { VERSION } from '../lib/version';
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { copyright } from '../lib/credits';

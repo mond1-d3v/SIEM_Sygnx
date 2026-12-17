@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Bandeau « nouvelle version de Sygnx disponible », en haut de la console (espace réel uniquement).
 // Masquable pour une version donnée ; il réapparaît à la publication suivante.
 import { useState } from 'react';

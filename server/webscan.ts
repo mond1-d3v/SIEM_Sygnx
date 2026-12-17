@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Test applicatif web aligné sur l'OWASP Top 10 (édition 2025) et la méthodologie OWASP WSTG.
 //
 // Cadre légal (art. 323-1 du Code pénal) : seule une adresse appartenant à un domaine dont la propriété a été PROUVÉE

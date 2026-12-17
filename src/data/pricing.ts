@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Tarifs publics (affichés dans Paramètres > Abonnement et sur la page Confiance).
 export interface Plan { name: string; price: string; per: string; desc: string; features: string[]; featured?: boolean }
 export const plans: Plan[] = [

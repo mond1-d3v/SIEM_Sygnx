@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Génération des documents officiels (HTML autonome ou PDF A4) : en-tête de l'organisation, référence unique,
 // classification, sommaire des informations, bloc de visa et de signature, pied de page paginé.
 // Toute donnée insérée passe par esc() : un nom de domaine ou un commentaire ne peut pas injecter de balise.

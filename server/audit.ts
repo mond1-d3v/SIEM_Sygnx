@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Journal d'activité côté serveur : en ajout seul (déclencheurs SQLite) et chaîné par SHA-256.
 // Le compte, l'adresse IP et l'horodatage sont posés par le serveur : le navigateur ne peut pas les falsifier.
 import { db } from './db.ts';

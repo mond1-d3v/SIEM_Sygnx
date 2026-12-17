@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Bus de notifications : n'importe quel module appelle toast(), le composant <Toaster /> s'abonne.
 export type ToastKind = 'good' | 'crit' | 'info';
 export type ToastT = { id: number; text: string; kind: ToastKind };

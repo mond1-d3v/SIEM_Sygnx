@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { useEffect, useState } from 'react';
 import { CREDITS, copyright } from '../lib/credits';
 import { ShieldCheck, Lock, ArrowRight, Smartphone, PlayCircle, Globe, BadgeCheck, KeyRound, ServerCrash, Copy } from 'lucide-react';

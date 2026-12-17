@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { useState } from 'react';
 import { Plus, Pencil, Trash2, Play, Radar, CheckCircle2, Loader2, XCircle, CalendarClock, Server } from 'lucide-react';
 import { Card, Modal, Segmented, SevCounts, IconTile, BrandIcon, Help } from '../components/ui';

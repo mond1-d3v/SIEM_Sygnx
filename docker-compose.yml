@@ -1,4 +1,3 @@
-# © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 # Sygnx en une commande :
 #   1. vérifiez / modifiez le fichier .env (identifiants de première connexion, adresse publique)
 #   2. docker compose up -d && docker compose logs -f sygnx

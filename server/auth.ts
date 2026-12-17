@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Authentification de la console : mot de passe (scrypt) + TOTP obligatoire, session par cookie HttpOnly,
 // jeton anti-CSRF, verrouillage des comptes, limitation de débit, codes d'activation à usage unique.
 import { db, getSetting, setSetting, tx } from './db.ts';

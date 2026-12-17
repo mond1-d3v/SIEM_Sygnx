@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Miniature d'interface pour choisir un thème (clair, sombre, ou les deux pour « système »).
 import type { ThemePref } from '../theme';
 

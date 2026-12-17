@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Registre des correctifs appliqués, partagé par Posture, Audit Active Directory et Résilience rançongiciel.
 // Chaque correctif a un plan d'exécution simulable (dry-run) et une procédure de retour arrière.
 import { useMemo } from 'react';

@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { useMemo } from 'react';
 import { Umbrella, Download, ArrowRight, CheckCircle2, AlertCircle, XCircle, Ban } from 'lucide-react';
 import { Card, Ring, Help, ExportButton } from '../components/ui';

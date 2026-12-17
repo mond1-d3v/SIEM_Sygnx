@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Avatars : 7 avatars par défaut dessinés pour Sygnx, photos reprises de l'annuaire / du fournisseur d'identité, initiales sinon.
 import { useId, type ReactNode } from 'react';
 import { useActivePhotoSource, useMyAvatar, initialsOf, PRESET_NAMES, type PresetId } from '../data/identity';

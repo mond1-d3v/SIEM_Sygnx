@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Supervision d'API et de sites web : disponibilité, latence, certificat TLS et en-têtes de sécurité.
 // Les sondes partent du serveur Sygnx (toutes les 5 minutes, ou à la demande). Seules des requêtes GET/HEAD
 // sans corps ni identifiants sont émises : aucune donnée de la console n'est envoyée à la cible.

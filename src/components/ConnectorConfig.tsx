@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Espace réel : configuration d'un connecteur par API (collecte, webhook entrant ou création de tickets).
 // Les secrets partent une fois vers le serveur, qui les chiffre et ne les renvoie jamais.
 import { useState } from 'react';

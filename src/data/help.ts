@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Textes des bulles d'aide « ? » : à quoi sert chaque outil, en une ou deux phrases sans jargon.
 
 /** Une page de la console : à quoi elle sert. */

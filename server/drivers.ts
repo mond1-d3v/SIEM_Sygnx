@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Pilotes des connecteurs : chaque pilote décrit ses champs de configuration, la façon de l'activer chez l'éditeur,
 // et implémente soit une collecte par API (pull), soit la lecture de webhooks entrants (push), soit la création
 // de tickets / d'incidents (action). Les appels suivent la documentation publique de chaque éditeur.

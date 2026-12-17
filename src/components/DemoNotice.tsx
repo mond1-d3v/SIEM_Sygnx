@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Bandeau affiché sur chaque résultat de service dans la démo : rien n'est réellement analysé.
 import { FlaskConical } from 'lucide-react';
 

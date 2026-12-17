@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import type { Machine } from '../data/mock';
 import { BrandIcon } from './ui';
 import { KIND } from './meta';

@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Journal d'activité : trace réellement ce que fait l'utilisateur dans la console.
 //
 // Chaque entrée est chaînée à la précédente par une empreinte SHA-256 (hash = SHA-256(prev + contenu)) :

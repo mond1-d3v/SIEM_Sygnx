@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { lvlColor } from './meta';
 
 /** Niveau de règle de détection (0-15), code couleur par gravité. */

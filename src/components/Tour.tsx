@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Visite guidée de la démo : une carte flottante qui fait défiler les pages clés en 2 minutes.
 import { useEffect } from 'react';
 import { ArrowLeft, ArrowRight, X, Compass } from 'lucide-react';

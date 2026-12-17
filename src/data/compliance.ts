@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Conformité : un même contrôle technique sert de preuve pour plusieurs référentiels.
 // Les statuts sont calculés en direct à partir des autres modules (posture, AD, sauvegardes, exposition,
 // journal). Les contrôles organisationnels (plan de réponse, formation…) sont attestés par une personne

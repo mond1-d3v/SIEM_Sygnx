@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { useMemo, useState } from 'react';
 import { Printer, TrendingUp, TrendingDown, AlertTriangle, CheckCircle2, Gavel, Mail } from 'lucide-react';
 import { Card, LineChart, Toggle, Help } from '../components/ui';

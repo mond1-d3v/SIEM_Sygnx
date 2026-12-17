@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { useState } from 'react';
 import { Bug, Flame, Search, ExternalLink, Wand2, Target } from 'lucide-react';
 import { Card, Donut, Modal, IconTile, Help, Segmented } from '../components/ui';

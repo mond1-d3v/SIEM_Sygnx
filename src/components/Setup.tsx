@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Assistant de première connexion, en plein écran : animation du logo, puis une étape par page,
 // chacune pouvant être passée. Remplace l'ancien onglet « Démarrage ».
 import { useEffect, useState } from 'react';

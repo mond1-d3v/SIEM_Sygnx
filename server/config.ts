@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Configuration du serveur Sygnx, lue dans les variables d'environnement (voir README › Déploiement).
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';

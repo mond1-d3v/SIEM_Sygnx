@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Déploiement des agents : jeton d'enrôlement, commandes prêtes à coller, installeurs préconfigurés, déploiement de masse.
 import { useEffect, useState, type ReactNode } from 'react';
 import { Rocket, Copy, Download, KeyRound, ShieldCheck, Loader2, Check, Server, Ban, AlertTriangle, Terminal, Layers } from 'lucide-react';

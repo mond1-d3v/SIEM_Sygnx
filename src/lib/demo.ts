@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 /** Générateur pseudo-aléatoire déterministe pour les résultats factices de la démo (même saisie → même résultat). */
 export function demoRng(seed: string) {
   let h = 2166136261;

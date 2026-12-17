@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Écran de démarrage affiché dans le terminal (ou dans « docker compose up ») : nom du produit en matrice de points,
 // puis les informations de première connexion. S'adapte à la largeur du terminal pour ne jamais couper le nom.
 import { config, VERSION } from './config.ts';

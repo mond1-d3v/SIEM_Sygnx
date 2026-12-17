@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Sources de journaux : tout ce qui alimente le SIEM. Agents Sygnx, équipements réseau en syslog (UDP, TCP, TLS),
 // Filebeat et Winlogbeat (point d'entrée compatible Elasticsearch). Seules les sources déclarées ici sont acceptées.
 import { useCallback, useEffect, useMemo, useState } from 'react';

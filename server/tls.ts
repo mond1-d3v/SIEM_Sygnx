@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Mise en production : nom de domaine public et certificat HTTPS.
 // Trois possibilités, expliquées dans la console (Paramètres › Domaine & HTTPS) :
 //  1. proxy HTTPS devant Sygnx (Caddy, nginx + certbot, Traefik…) : recommandé, renouvellement automatique Let's Encrypt ;

@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { useMemo, useState } from 'react';
 import { Search, Download, CheckCircle2, BadgeCheck, Send, PackagePlus, Settings2, Flame, Trash2, Server, SlidersHorizontal, NotebookPen, ArrowLeft, ArrowRight } from 'lucide-react';
 import { BrandIcon, Modal, IconTile, Help, Toggle, Segmented } from '../components/ui';

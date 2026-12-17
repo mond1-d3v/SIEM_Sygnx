@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Extrait les logos officiels (Iconify : logos, devicon, vscode-icons ; Simple Icons) dans src/assets/logos.ts
 const fs = require('fs');
 const sets = Object.fromEntries(['logos', 'devicon', 'vscode-icons'].map(s => [s, require(`@iconify-json/${s}/icons.json`)]));

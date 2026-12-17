@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Paramètres réellement appliqués par le serveur (espace réel) : Règles & alertes, Rétention, Scans, Pentest.
 // Chaque enregistrement est validé par le serveur et tracé dans le journal d'audit (valeur avant → après).
 import { useCallback, useEffect, useState, type ReactNode } from 'react';

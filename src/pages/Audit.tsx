@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Accès & traçabilité : gestion des comptes (cycle de vie complet), sessions, invitations, revue périodique des accès
 // et journal d'audit infalsifiable (chaîne SHA-256) avec recherche, filtres, export et contrôle d'intégrité.
 // Conçu pour répondre aux exigences ISO/IEC 27001:2022 A.5.15 à A.5.18 (contrôle d'accès, identités, droits)

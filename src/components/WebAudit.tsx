@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Test applicatif web aligné sur l'OWASP Top 10 (2025), exécuté par le serveur Sygnx sur un domaine VÉRIFIÉ uniquement.
 // Démo : aucun test, résultat factice.
 import { useCallback, useEffect, useState } from 'react';

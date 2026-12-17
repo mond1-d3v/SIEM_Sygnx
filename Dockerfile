@@ -1,4 +1,3 @@
-# © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 # Image Sygnx : console web + API + récepteurs syslog, en un seul conteneur sans privilèges.
 #   docker compose up -d        (voir docker-compose.yml et .env)
 
@@ -15,7 +14,7 @@ FROM node:24-bookworm-slim
 LABEL org.opencontainers.image.title="Sygnx" \
       org.opencontainers.image.description="Console SecOps / SIEM Sygnx" \
       org.opencontainers.image.source="https://github.com/mond1-d3v/SIEM_Sygnx" \
-      org.opencontainers.image.licenses="LicenseRef-Proprietary"
+      org.opencontainers.image.licenses="FSL-1.1-ALv2"
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates tini \
  && rm -rf /var/lib/apt/lists/* \

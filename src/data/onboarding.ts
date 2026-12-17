@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Progression de l'assistant de démarrage (persistée, validée à la relecture).
 import { persisted, useStore } from '../lib/persisted';
 import { isPlainObject } from '../security/storage';

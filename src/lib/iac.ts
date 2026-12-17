@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Analyse locale de fichiers d'infrastructure (Dockerfile, docker-compose, manifests Kubernetes, Terraform).
 // Tout se passe dans le navigateur : le fichier n'est envoyé nulle part. Règles inspirées de Hadolint, Trivy et du CIS Docker Benchmark.
 import type { Sev } from '../data/mock';

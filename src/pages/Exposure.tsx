@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Globe, Search, ShieldCheck, Copy, CheckCircle2, Loader2, Download, Share2, RotateCw, Trash2, Mail, KeyRound, Server, Scale, Lock } from 'lucide-react';
 import { Card, Modal, IconTile, SevBadge, Segmented, Help, ExportButton } from '../components/ui';

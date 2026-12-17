@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Généré par scripts/build-logos.cjs — logos officiels des éditeurs (fichiers dans public/brands). Ne pas modifier à la main.
 export interface Logo { src: string; ratio: number; raster?: boolean }
 export const LOGOS: Record<string, Logo> = {

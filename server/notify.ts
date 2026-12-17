@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Canaux d'alerte réels : e-mail (SMTP), Slack, Microsoft Teams, Mattermost, Discord et webhook générique signé (HMAC-SHA256).
 // Messages personnalisables par type de canal (Paramètres › Notifications) : HTML pour l'e-mail, Markdown pour les messageries.
 // Les adresses de webhook et les accès SMTP sont des secrets : chiffrés en base (seal), jamais renvoyés à la console.

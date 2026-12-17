@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 import { PAGE_HELP } from '../data/help';
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { Globe, Network, RefreshCw, Maximize2, Minimize2, Cloud, Router, X, Pencil, RotateCcw, Plus, Move, Link2, Wand2, AlertTriangle, Trash2 } from 'lucide-react';

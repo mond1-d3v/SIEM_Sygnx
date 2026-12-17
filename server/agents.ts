@@ -1,4 +1,3 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
 // Agents : jetons d'enrôlement, enrôlement, réception des remontées, tâches, et API de lecture pour la console.
 import { db, tx } from './db.ts';
 import { config, VERSION } from './config.ts';
