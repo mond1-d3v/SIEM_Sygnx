@@ -20,6 +20,8 @@ Repositionnement : l'outil NIS2 des PME sans équipe sécurité.
 - Page Incidents : regroupement par machine et technique, statut, responsable, commentaires, chronologie, export.
 
 **Agents 1.2.0**
+- Empreinte SHA-256 de chaque script affichée à côté des commandes d'installation, avec une variante qui
+  télécharge, vérifie l'empreinte puis exécute (bash et PowerShell 5.1).
 - Windows : ouvertures de session RDP, lignes de commande suspectes (filtrées sur la machine), tâches planifiées,
   réinitialisations de mot de passe, journal effacé, Defender désactivé.
 
@@ -31,7 +33,7 @@ Repositionnement : l'outil NIS2 des PME sans équipe sécurité.
 - Mentions de copyright par fichier et certificat d'authenticité retirés.
 
 **Qualité**
-- 46 tests `node:test` (syslog, règles, corrélation, langage de recherche, intégration, primitives de sécurité)
+- 49 tests `node:test` (syslog, règles, corrélation, langage de recherche, intégration, primitives de sécurité)
   avec des événements anonymisés ; intégration continue GitHub Actions.
 - `server/drivers.ts` découpé en modules ; README et SECURITY.md réécrits.
 

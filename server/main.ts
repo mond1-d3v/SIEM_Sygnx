@@ -2,7 +2,8 @@
 //   npm run build && npm run server
 import { createServer as createHttp, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createServer as createHttps } from 'node:https';
-import { readFileSync, existsSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { AGENT_FILES, agentScript } from './agentfiles.ts';
 import { join } from 'node:path';
 import { config, VERSION } from './config.ts';
 import { HttpError, clientIp, isHttps, match, send, serveFile, type Ctx } from './http.ts';
@@ -45,11 +46,6 @@ registerSettingsRoutes();
 registerConnectorRoutes();
 registerCatalogRoutes();
 
-// Scripts d'agents servis aux machines (lecture seule, aucun secret dedans).
-const AGENT_FILES: Record<string, string> = {
-  '/agent/install.sh': 'linux/sygnx-agent.sh', '/agent/sygnx-agent.sh': 'linux/sygnx-agent.sh',
-  '/agent/install.ps1': 'windows/sygnx-agent.ps1', '/agent/sygnx-agent.ps1': 'windows/sygnx-agent.ps1',
-};
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
   const https = isHttps(req);
@@ -81,11 +77,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 
     const agentFile = AGENT_FILES[c.path];
     if (agentFile) {
-      let text: string;
-      try { text = readFileSync(join(config.agentDir, agentFile), 'utf8'); } catch { throw new HttpError(404, 'introuvable'); }
-      // Fins de ligne imposées quel que soit l'OS du serveur : LF pour bash, CRLF pour PowerShell.
-      text = text.replace(/^\uFEFF/, '');
-      text = agentFile.endsWith('.sh') ? text.replace(/\r\n/g, '\n') : text.replace(/\r?\n/g, '\r\n');
+      const text = agentScript(agentFile);
+      if (text === null) throw new HttpError(404, 'introuvable');
       res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache', 'Content-Disposition': `inline; filename="${agentFile.split('/').pop()}"` });
       res.end(c.method === 'HEAD' ? undefined : text);
       return;

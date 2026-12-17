@@ -8,7 +8,7 @@ import { api, errorText } from '../data/api';
 import { useRemote } from '../data/remote';
 import { DEMO, machines } from '../data/mock';
 
-interface Created { id: string; token: string; expiresAt: number; server: string; publicUrlSet: boolean }
+interface Created { id: string; token: string; expiresAt: number; server: string; publicUrlSet: boolean; sha256?: { linux: string | null; windows: string | null } }
 interface TokenRow { id: string; label: string; site: string; createdBy: string; createdAt: number; expiresAt: number; maxUses: number; uses: number; revoked: number }
 type Tab = 'linux' | 'windows' | 'mass';
 
@@ -69,7 +69,28 @@ function commands(c: Created) {
   const windows = `[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; $env:SYGNX_URL='${c.server}'; $env:SYGNX_TOKEN='${c.token}';${http ? " $env:SYGNX_ALLOW_HTTP='1';" : ''} irm ${c.server}/agent/install.ps1 | iex`;
   const ssh = `# hosts.txt : une machine par ligne (utilisateur@hôte). Le jeton est lu depuis l'environnement, pas écrit sur le disque.\nexport SYGNX_TOKEN=${shellQuote(c.token)}\nwhile read -r h; do\n  ssh -o BatchMode=yes "$h" "curl -fsSL ${c.server}/agent/install.sh | sudo ${allow}SYGNX_URL=${c.server} SYGNX_TOKEN=$SYGNX_TOKEN bash -s -- install" </dev/null \\\n    && echo "OK  $h" || echo "ÉCHEC  $h"\ndone < hosts.txt`;
   const ansible = `# sygnx.yml — idempotent : ne réinstalle pas une machine déjà enrôlée.\n# ansible-playbook -i inventaire.ini sygnx.yml -e sygnx_token=<jeton>   (ou via ansible-vault)\n- name: Déployer l'agent Sygnx\n  hosts: all\n  become: true\n  tasks:\n    - name: Installer et enrôler l'agent\n      ansible.builtin.shell: curl -fsSL ${c.server}/agent/install.sh | bash -s -- install\n      args:\n        creates: /etc/sygnx/agent.conf\n      environment:\n        SYGNX_URL: "${c.server}"\n        SYGNX_TOKEN: "{{ sygnx_token }}"${http ? '\n        SYGNX_ALLOW_HTTP: "1"' : ''}\n      no_log: true`;
-  return { linux, windows, ssh, ansible, http };
+  // Variantes vérifiées : le script est téléchargé, son empreinte SHA-256 comparée à celle calculée par le serveur, puis exécuté.
+  const hl = c.sha256?.linux, hw = c.sha256?.windows;
+  const linuxVerified = hl ? `curl -fsSLo sygnx-install.sh ${c.server}/agent/install.sh && echo '${hl}  sygnx-install.sh' | sha256sum -c - && sudo ${allow}SYGNX_URL=${shellQuote(c.server)} SYGNX_TOKEN=${shellQuote(c.token)} bash sygnx-install.sh install` : null;
+  const windowsVerified = hw ? [
+    `[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; $s = irm ${c.server}/agent/install.ps1`,
+    `$h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($s)) | ForEach-Object { $_.ToString('x2') })`,
+    `if ($h -ne '${hw}') { throw "Empreinte SHA-256 inattendue ($h) : script refusé." }`,
+    `$env:SYGNX_URL='${c.server}'; $env:SYGNX_TOKEN='${c.token}';${http ? " $env:SYGNX_ALLOW_HTTP='1';" : ''} iex $s`,
+  ].join('\n') : null;
+  return { linux, windows, ssh, ansible, http, linuxVerified, windowsVerified, hl, hw };
+}
+
+/** Empreinte du script servi, avec la variante de commande qui la vérifie avant exécution. */
+function Verified({ hash, text, os }: { hash: string | null | undefined; text: string | null; os: string }) {
+  if (!hash || !text) return null;
+  return (
+    <details className="verified">
+      <summary><ShieldCheck size={14} style={{ verticalAlign: -2 }} /> Vérifier le script avant de l'exécuter (SHA-256)</summary>
+      <div className="faint" style={{ fontSize: 12.5, margin: '8px 0' }}>Empreinte du script {os} servi par cette console : <span className="mono" style={{ wordBreak: 'break-all' }}>{hash}</span>. Cette commande télécharge le script, compare son empreinte et ne l'exécute que si elle correspond.</div>
+      <CommandBlock label={`Commande d'installation ${os} vérifiée`} text={text} />
+    </details>
+  );
 }
 
 /** Récupère le script servi par la console et y inscrit l'adresse et le jeton (fichier prêt à lancer). */
@@ -190,6 +211,7 @@ export default function DeployAgents({ onClose }: { onClose: () => void }) {
               <li>Sur chaque machine (Debian, Ubuntu, RHEL, Rocky, Alma, Fedora, Proxmox…), collez cette commande. Elle installe l'agent, l'enrôle et démarre le service.</li>
             </ol>
             <CommandBlock label="Commande d'installation Linux" text={cmd.linux} />
+            <Verified hash={cmd.hl} text={cmd.linuxVerified} os="Linux" />
             <div className="row wrap" style={{ gap: 8 }}>
               <button className="btn" onClick={() => void dl('linux')}><Download size={14} />Installeur préconfiguré (.sh)</button>
               <span className="faint" style={{ fontSize: 12.5 }}>puis <span className="mono">sudo bash sygnx-agent-{slug(label)}.sh install</span></span>
@@ -200,6 +222,7 @@ export default function DeployAgents({ onClose }: { onClose: () => void }) {
           {tab === 'windows' && <>
             <ol className="steps-mini"><li>Dans PowerShell <b>ouvert en administrateur</b> (Windows 10/11, Windows Server 2016 et plus récents) :</li></ol>
             <CommandBlock label="Commande d'installation Windows" text={cmd.windows} />
+            <Verified hash={cmd.hw} text={cmd.windowsVerified} os="Windows" />
             <div className="row wrap" style={{ gap: 8 }}>
               <button className="btn" onClick={() => void dl('windows')}><Download size={14} />Installeur préconfiguré (.ps1)</button>
               <span className="faint" style={{ fontSize: 12.5 }}>puis <span className="mono">powershell -ExecutionPolicy Bypass -File .\sygnx-agent-{slug(label)}.ps1 install</span></span>

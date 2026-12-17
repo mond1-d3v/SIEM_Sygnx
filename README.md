@@ -83,8 +83,9 @@ En production : `deploy/sygnx.service` derrière `deploy/nginx.conf`, ou un cert
    - Linux (systemd) : `curl -fsSL https://…/agent/install.sh | sudo SYGNX_URL=… SYGNX_TOKEN=… bash -s -- install`
    - Windows (PowerShell administrateur) : `$env:SYGNX_URL='…'; $env:SYGNX_TOKEN='…'; irm https://…/agent/install.ps1 | iex`
 
-   Le script est servi par votre propre serveur Sygnx (dossier `agent/` de ce dépôt) : lisez-le avant de
-   l'exécuter. Des paquets signés sont prévus.
+   Le script est servi par votre propre serveur Sygnx (dossier `agent/` de ce dépôt). La fenêtre affiche son
+   empreinte SHA-256 et une variante de commande qui la vérifie avant d'exécuter quoi que ce soit. Des paquets
+   signés sont prévus.
 3. **Branchez vos équipements** : Plateforme › Sources de journaux (syslog, Winlogbeat) et Connecteurs (API).
 4. **Ouvrez Incidents et Score & correctifs** : chaque point a son explication et sa commande.
 

@@ -64,7 +64,7 @@ Chaque point ci-dessous est dans le code ; ceux marqués ✓ sont aussi couverts
 | Menace | Ce qui la limite aujourd'hui | Reste à faire |
 |---|---|---|
 | Le serveur Sygnx est compromis et veut prendre la main sur les machines | L'agent n'exécute rien qui vienne du serveur ; liste blanche de 3 actions | — |
-| Un attaquant usurpe le serveur pendant l'installation | HTTPS, certificat vérifié par `curl` et PowerShell | Paquets signés et empreinte SHA-256 à côté de chaque commande |
+| Un attaquant usurpe le serveur pendant l'installation | HTTPS, certificat vérifié par `curl` et PowerShell ; commande « vérifiée » qui compare l'empreinte SHA-256 du script avant de l'exécuter | Paquets signés (.deb, .rpm, .msi) |
 | Un attaquant vole le secret d'un agent | Il peut seulement envoyer de faux événements pour cette machine ; révocation en un clic | Rotation automatique du secret |
 | L'agent envoie des données sensibles | Lignes de commande Windows filtrées sur la machine ; aucun contenu de fichier | Liste de champs envoyés documentée par source |
 | Un administrateur malveillant efface ses traces | Journal d'audit chaîné non modifiable par l'application | Export horodaté vers un stockage externe |

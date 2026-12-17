@@ -7,6 +7,7 @@ import { audit } from './audit.ts';
 import { requireUser } from './auth.ts';
 import { CHECKS, IMPACT, portChecks, type Level } from './rules.ts';
 import { insertEvents, type NewEvent } from './events.ts';
+import { agentHashes } from './agentfiles.ts';
 
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/;
 const LEVELS = new Set<Level>(['critical', 'error', 'warning', 'info', 'debug']);
@@ -198,7 +199,7 @@ export function registerConsoleAgentRoutes() {
       .run(id, sha256(plain), label, s.user.login, now, now + hours * 3_600_000, Math.floor(maxUses), site);
     audit({ login: s.user.login, ip: c.ip, category: 'inventory', action: `Jeton d'enrôlement créé : ${label} (${Math.floor(maxUses)} machine(s), ${hours} h)`, target: id, result: 'success', command: `sygnx token create --label "${label}" --max-uses ${Math.floor(maxUses)} --ttl ${hours}h` });
     // Le jeton en clair n'est renvoyé qu'une seule fois : seule son empreinte est conservée.
-    return { id, token: plain, expiresAt: now + hours * 3_600_000, server: serverUrl(c), interval: config.agentInterval, publicUrlSet: Boolean(config.publicUrl) };
+    return { id, token: plain, expiresAt: now + hours * 3_600_000, server: serverUrl(c), interval: config.agentInterval, publicUrlSet: Boolean(config.publicUrl), sha256: agentHashes() };
   });
 
   route('POST', '/api/enroll-tokens/:id/revoke', c => {
