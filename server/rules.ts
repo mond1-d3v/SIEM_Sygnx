@@ -1,11 +1,35 @@
-// © 2026 Mondi XHARDA (mond1-d3v). Tous droits réservés. Logiciel propriétaire — voir LICENSE et AUTHENTICITY.md.
-// Règles de détection appliquées aux journaux reçus des agents, et catalogue des contrôles de sécurité.
+// Règles de détection appliquées aux journaux reçus (agents, syslog, Beats, connecteurs), et catalogue des contrôles de sécurité.
 // Niveaux 0-15 (convention Wazuh) et techniques MITRE ATT&CK.
+// Un événement peut déclencher plusieurs règles : la plus grave devient la règle principale, les autres restent attachées (champ « rules »).
+// Les règles à état (seuils, séquences, comptage distinct) sont dans correlation.ts.
 
 export type Level = 'critical' | 'error' | 'warning' | 'info' | 'debug';
 export interface Rule { id: string; level: number; mitre?: string; tactic?: string; title?: string }
 
-interface Pattern { test: (msg: string, source: string, f: Record<string, string>) => boolean; rule: Rule; extract?: RegExp }
+type F = Record<string, string>;
+interface Pattern { test: (msg: string, source: string, f: F) => boolean; rule: Rule; extract?: RegExp }
+
+/** Adresse IP routable sur Internet (hors RFC 1918, boucle locale, lien local, CGNAT, ULA IPv6). */
+export function isPublicIp(ip: string | undefined): boolean {
+  if (!ip) return false;
+  const v = ip.replace(/^::ffff:/i, '').trim();
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(v);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    if ([a, b, Number(m[3]), Number(m[4])].some(n => n > 255)) return false;
+    return !(a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127) || a >= 224);
+  }
+  if (!v.includes(':')) return false;
+  const l = v.toLowerCase();
+  return !(l === '::1' || l === '::' || l.startsWith('fe80:') || l.startsWith('fc') || l.startsWith('fd') || l.startsWith('ff'));
+}
+const win = (s: string, f: F, ...ids: string[]) => s === 'windows-security' && ids.includes(f.event_id);
+/** Ligne de commande : champ dédié (4688, Sysmon 1, Beats) ou, à défaut, le message (commande sudo, journal PowerShell). */
+const cmdOf = (m: string, f: F) => f.cmd ?? f.command_line ?? f.CommandLine ?? m;
+const SHADOW_DELETE = /vssadmin(?:\.exe)?["']?\s+(?:delete\s+shadows|resize\s+shadowstorage)|wmic(?:\.exe)?["']?\s+shadowcopy\s+delete|wbadmin(?:\.exe)?["']?\s+delete\s+(?:catalog|systemstatebackup|backup)|bcdedit(?:\.exe)?["']?.*recoveryenabled\s+no|win32_shadowcopy.*\.delete\(|Get-CimInstance\s+Win32_ShadowCopy\s*\|\s*Remove-CimInstance/i;
+const ENCODED_PS = /\b(?:powershell|pwsh)(?:\.exe)?["']?\s.*?\s[-/](?:e|ec|en|enc|enco|encod|encode|encoded|encodedc\w*)\s+["']?[A-Za-z0-9+/=]{20,}/i;
+const LOG_TAMPER = /COMMAND=.*(?:\brm\b.*(?:\/var\/log\/|\.bash_history)|\btruncate\b.*\/var\/log\/|\bshred\b.*\/var\/log\/|journalctl\s+--vacuum|history\s+-c)/i;
+
 const P: Pattern[] = [
   { test: (m, s) => /sshd/.test(s) && /Failed password|Invalid user|authentication failure/i.test(m), rule: { id: 'SX-5710', level: 5, mitre: 'T1110', tactic: 'Accès aux identifiants', title: 'Échec d\'authentification SSH' },
     extract: /(?:for (?:invalid user )?(?<user>\S+) )?from (?<src_ip>[0-9a-f.:]+)/i },
@@ -13,22 +37,34 @@ const P: Pattern[] = [
     extract: /Accepted (?<method>\S+) for (?<user>\S+) from (?<src_ip>[0-9a-f.:]+)/i },
   { test: (m, s) => /sudo/.test(s) && /incorrect password|authentication failure|NOT in sudoers/i.test(m), rule: { id: 'SX-5401', level: 8, mitre: 'T1548', tactic: 'Élévation de privilèges', title: 'Échec sudo' } },
   { test: (m, s) => /useradd|adduser/.test(s) || /new user: name=/i.test(m), rule: { id: 'SX-5902', level: 8, mitre: 'T1136', tactic: 'Persistance', title: 'Création de compte local' } },
+  { test: (m, s) => /usermod|gpasswd|groupmod/.test(s) && /\b(sudo|wheel|admin|root)\b/.test(m) && /add|append/i.test(m)
+      || /COMMAND=.*(?:usermod\s+.*-a?G\s*(?:sudo|wheel|admin)|gpasswd\s+-a\s+\S+\s+(?:sudo|wheel|admin))/.test(m),
+    rule: { id: 'SX-5903', level: 10, mitre: 'T1098', tactic: 'Persistance', title: 'Compte ajouté au groupe sudo / wheel' } },
+  { test: m => LOG_TAMPER.test(m), rule: { id: 'SX-5501', level: 12, mitre: 'T1070', tactic: 'Évasion', title: 'Effacement de journaux ou de l\'historique (Linux)' } },
   { test: m => /Out of memory|oom-kill/i.test(m), rule: { id: 'SX-1002', level: 7, title: 'Mémoire saturée (OOM)' } },
   { test: m => /segfault/i.test(m), rule: { id: 'SX-1003', level: 5, title: 'Plantage de processus' } },
-  { test: (_, s, f) => s === 'windows-security' && f.event_id === '4625', rule: { id: 'SX-60122', level: 5, mitre: 'T1110', tactic: 'Accès aux identifiants', title: 'Échec de connexion Windows' } },
-  { test: (_, s, f) => s === 'windows-security' && f.event_id === '4740', rule: { id: 'SX-60115', level: 9, mitre: 'T1110', tactic: 'Accès aux identifiants', title: 'Compte verrouillé' } },
-  { test: (_, s, f) => s === 'windows-security' && f.event_id === '4720', rule: { id: 'SX-60109', level: 8, mitre: 'T1136', tactic: 'Persistance', title: 'Compte créé' } },
-  { test: (_, s, f) => s === 'windows-security' && ['4728', '4732', '4756'].includes(f.event_id), rule: { id: 'SX-60154', level: 12, mitre: 'T1098', tactic: 'Persistance', title: 'Ajout à un groupe privilégié' } },
-  { test: (_, s, f) => s === 'windows-security' && f.event_id === '1102', rule: { id: 'SX-60201', level: 14, mitre: 'T1070', tactic: 'Évasion', title: 'Journal de sécurité effacé' } },
+  { test: (_, s, f) => win(s, f, '4625'), rule: { id: 'SX-60122', level: 5, mitre: 'T1110', tactic: 'Accès aux identifiants', title: 'Échec de connexion Windows' } },
+  { test: (_, s, f) => win(s, f, '4624') && f.logon_type === '10' && isPublicIp(f.src_ip), rule: { id: 'SX-60125', level: 11, mitre: 'T1133', tactic: 'Accès initial', title: 'Connexion Bureau à distance depuis Internet' } },
+  { test: (_, s, f) => win(s, f, '4624'), rule: { id: 'SX-60124', level: 3, mitre: 'T1078', tactic: 'Accès initial', title: 'Connexion Windows réussie' } },
+  { test: (_, s, f) => win(s, f, '4740'), rule: { id: 'SX-60115', level: 9, mitre: 'T1110', tactic: 'Accès aux identifiants', title: 'Compte verrouillé' } },
+  { test: (_, s, f) => win(s, f, '4720'), rule: { id: 'SX-60109', level: 8, mitre: 'T1136', tactic: 'Persistance', title: 'Compte créé' } },
+  { test: (_, s, f) => win(s, f, '4724'), rule: { id: 'SX-60110', level: 6, mitre: 'T1098', tactic: 'Persistance', title: 'Mot de passe réinitialisé par un tiers' } },
+  { test: (_, s, f) => win(s, f, '4728', '4732', '4756'), rule: { id: 'SX-60154', level: 12, mitre: 'T1098', tactic: 'Persistance', title: 'Ajout à un groupe privilégié' } },
+  { test: (_, s, f) => win(s, f, '4698'), rule: { id: 'SX-60160', level: 8, mitre: 'T1053', tactic: 'Persistance', title: 'Tâche planifiée créée' } },
+  { test: (_, s, f) => win(s, f, '1102'), rule: { id: 'SX-60201', level: 14, mitre: 'T1070', tactic: 'Évasion', title: 'Journal de sécurité effacé' } },
+  { test: (_, s, f) => f.event_id === '104' && (s === 'system' || /eventlog/i.test(f.provider ?? '')), rule: { id: 'SX-60202', level: 12, mitre: 'T1070', tactic: 'Évasion', title: 'Journal système effacé' } },
   { test: (_, __, f) => f.event_id === '7045', rule: { id: 'SX-60301', level: 10, mitre: 'T1543', tactic: 'Persistance', title: 'Service installé' } },
+  { test: (m, _, f) => SHADOW_DELETE.test(cmdOf(m, f)), rule: { id: 'SX-61001', level: 15, mitre: 'T1490', tactic: 'Impact', title: 'Suppression des sauvegardes / clichés instantanés (rançongiciel)' } },
+  { test: (m, _, f) => ENCODED_PS.test(cmdOf(m, f)), rule: { id: 'SX-61002', level: 10, mitre: 'T1059', tactic: 'Exécution', title: 'PowerShell avec commande encodée' } },
   { test: (m, s) => s === 'suricata' && /severite 1$/.test(m), rule: { id: 'SX-IDS-1', level: 12, mitre: 'T1190', tactic: 'Accès initial', title: 'Alerte IDS Suricata (gravité 1)' } },
   { test: (m, s) => s === 'suricata' && /severite 2$/.test(m), rule: { id: 'SX-IDS-2', level: 9, title: 'Alerte IDS Suricata (gravité 2)' } },
-  { test: (m, s) => s === 'suricata' && /^Alerte IDS/.test(m), rule: { id: 'SX-IDS-3', level: 6, title: 'Alerte IDS Suricata (gravité 3)' } },
+  { test: (m, s) => s === 'suricata' && /^Alerte IDS/.test(m) && !/severite [12]$/.test(m), rule: { id: 'SX-IDS-3', level: 6, title: 'Alerte IDS Suricata (gravité 3)' } },
   { test: (m, s) => s === 'fail2ban' && / Ban /.test(m), rule: { id: 'SX-F2B-BAN', level: 7, mitre: 'T1110', tactic: 'Accès aux identifiants', title: 'IP bannie par Fail2ban' },
     extract: /\[(?<jail>[^\]]+)\] Ban (?<src_ip>[0-9a-f.:]+)/i },
   { test: (_, s, f) => s === 'sysmon' && f.event_id === '8', rule: { id: 'SX-SYSMON-8', level: 10, mitre: 'T1055', tactic: 'Évasion', title: 'Injection de thread distant (Sysmon)' } },
   { test: (_, s, f) => s === 'sysmon' && f.event_id === '25', rule: { id: 'SX-SYSMON-25', level: 12, mitre: 'T1562', tactic: 'Évasion', title: 'Altération de processus (Sysmon)' } },
   { test: (_, s, f) => s === 'defender' && ['1116', '1117'].includes(f.event_id), rule: { id: 'SX-62123', level: 14, mitre: 'T1204', tactic: 'Exécution', title: 'Logiciel malveillant détecté' } },
+  { test: (_, s, f) => s === 'defender' && ['5001', '5010', '5012'].includes(f.event_id), rule: { id: 'SX-62001', level: 13, mitre: 'T1562', tactic: 'Évasion', title: 'Protection Microsoft Defender désactivée' } },
 ];
 const BY_LEVEL: Record<Level, number> = { critical: 12, error: 7, warning: 5, info: 3, debug: 1 };
 
@@ -61,34 +97,47 @@ const groups = (re: RegExp | undefined, msg: string) => {
   return g ? Object.fromEntries(Object.entries(g).filter(([, v]) => v)) as Record<string, string> : {};
 };
 
-export function classify(msg: string, source: string, level: Level, fields: Record<string, string>): { rule: Rule; fields: Record<string, string> } {
-  // 1. Règles de l'organisation (prioritaires).
+export interface Classified { rule: Rule; rules: Rule[]; fields: Record<string, string> }
+/**
+ * Applique toutes les règles à un événement. Toutes les règles qui correspondent sont retenues (règles de l'organisation, puis
+ * règles intégrées) ; la plus grave devient la règle principale. Sans correspondance : niveau déduit de la source.
+ */
+export function classify(msg: string, source: string, level: Level, fields: Record<string, string>): Classified {
+  const { sygnx_level: fl, sygnx_rule: fr, sygnx_mitre: fm, ...rest } = fields;
+  const found: Rule[] = [];
+  let extracted: Record<string, string> = {};
+  // 1. Règles de l'organisation.
   for (const r of custom) {
-    if (!matchCustom(r, msg, source, fields)) continue;
+    if (!matchCustom(r, msg, source, rest)) continue;
     hits.set(r.id, (hits.get(r.id) ?? 0) + 1);
-    return { rule: { id: r.id, level: r.level, mitre: r.mitre, tactic: r.tactic, title: r.title }, fields: { ...groups(r.msg, msg), ...fields } };
+    found.push({ id: r.id, level: r.level, mitre: r.mitre, tactic: r.tactic, title: r.title });
+    extracted = { ...groups(r.msg, msg), ...extracted };
   }
   // 2. Règles intégrées (désactivables, niveau ajustable).
   for (const p of P) {
-    if (disabled.has(p.rule.id) || !p.test(msg, source, fields)) continue;
+    if (disabled.has(p.rule.id) || !p.test(msg, source, rest)) continue;
     hits.set(p.rule.id, (hits.get(p.rule.id) ?? 0) + 1);
     const lv = overrides.get(p.rule.id);
-    return { rule: lv === undefined ? p.rule : { ...p.rule, level: lv }, fields: { ...groups(p.extract, msg), ...fields } };
+    found.push(lv === undefined ? p.rule : { ...p.rule, level: lv });
+    extracted = { ...groups(p.extract, msg), ...extracted };
   }
-  // 3. Niveau fixé par un connecteur (champs internes « sygnx_* »), sinon déduit de la gravité déclarée par la source.
-  const { sygnx_level: fl, sygnx_rule: fr, sygnx_mitre: fm, ...rest } = fields;
+  // 3. Niveau fixé par un connecteur (champs internes « sygnx_* »).
   const forced = Number(fl);
-  if (fl !== undefined && Number.isInteger(forced) && forced >= 0 && forced <= 15) {
+  if (fl !== undefined && Number.isInteger(forced) && forced >= 0 && forced <= 15 && !(fr && disabled.has(fr))) {
     const lv = overrides.get(fr ?? '') ?? forced;
-    if (fr && disabled.has(fr)) return { rule: { id: `SX-L${BY_LEVEL[level]}`, level: BY_LEVEL[level] }, fields: rest };
-    return { rule: { id: fr || `SX-L${lv}`, level: lv, mitre: fm || undefined }, fields: rest };
+    found.push({ id: fr || `SX-L${lv}`, level: lv, mitre: fm || undefined });
   }
-  return { rule: { id: `SX-L${BY_LEVEL[level]}`, level: BY_LEVEL[level] }, fields: rest };
+  const out = { ...extracted, ...rest };
+  if (!found.length) { const r = { id: `SX-L${BY_LEVEL[level]}`, level: BY_LEVEL[level] }; return { rule: r, rules: [r], fields: out }; }
+  // Tri stable par gravité décroissante : à égalité, l'ordre de déclaration (organisation d'abord) est conservé.
+  const rules = found.map((r, i) => ({ r, i })).sort((a, b) => b.r.level - a.r.level || a.i - b.i).map(x => x.r);
+  return { rule: rules[0], rules, fields: out };
 }
 export const sevOfLevel = (n: number) => (n >= 12 ? 'critical' : n >= 8 ? 'high' : n >= 5 ? 'medium' : 'low');
 export const MITRE_NAMES: Record<string, string> = {
   T1110: 'Force brute', T1078: 'Comptes valides', T1548: 'Abus de mécanisme d\'élévation', T1136: 'Création de compte',
   T1098: 'Manipulation de comptes', T1190: 'Exploitation d\'une application exposée', T1055: 'Injection de processus', T1562: 'Neutralisation des défenses',
+  T1133: 'Services distants externes', T1053: 'Tâche planifiée', T1059: 'Interpréteur de commandes', T1490: 'Neutralisation de la restauration du système', T1021: 'Services distants',
   T1552: 'Identifiants non sécurisés', T1555: 'Identifiants des gestionnaires de mots de passe', T1609: 'Commande dans un conteneur', T1485: 'Destruction de données', T1070: 'Effacement de traces', T1543: 'Service système créé ou modifié', T1204: 'Exécution par l\'utilisateur',
 };
 

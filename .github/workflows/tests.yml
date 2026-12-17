@@ -1,0 +1,30 @@
+# Tests unitaires et d'intégration (node:test, aucune dépendance), analyse statique, typage et construction de la console.
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Tests (parseurs, règles, corrélation, recherche, incidents, sécurité, audit)
+        run: npm test
+      - name: Typage du serveur
+        run: npx tsc -p tsconfig.server.json --noEmit
+      - name: Analyse statique
+        run: npm run lint
+      - name: Construction de la console
+        run: npm run build

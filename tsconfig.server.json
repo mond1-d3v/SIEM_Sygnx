@@ -16,5 +16,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["server/**/*.ts", "scripts/*.ts", "security-headers.ts"]
+  "include": ["server/**/*.ts", "scripts/*.ts", "test/**/*.ts", "security-headers.ts"]
 }

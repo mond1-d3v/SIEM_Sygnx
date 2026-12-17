@@ -13,7 +13,12 @@ import { config } from './config.ts';
 import { HttpError, readJson, route, str } from './http.ts';
 import { requireUser } from './auth.ts';
 import { audit } from './audit.ts';
-import { BUILTIN_RULES, MITRE_NAMES, matchCustom, setRuleConfig, takeHits, type CustomRule } from './rules.ts';
+import { BUILTIN_RULES as SINGLE_RULES, MITRE_NAMES, matchCustom, setRuleConfig, takeHits, type CustomRule } from './rules.ts';
+import { CORRELATION_RULES } from './correlation.ts';
+import { purgeStats, setCorrelationConfig } from './events.ts';
+
+/** Règles intégrées : sur un événement, puis de corrélation (seuils, séquences). */
+const BUILTIN_RULES = [...SINGLE_RULES, ...CORRELATION_RULES];
 
 // ---------------------------------------------------------------- Schéma des réglages
 type Kind = { t: 'int'; min: number; max: number; label: string } | { t: 'bool'; label: string } | { t: 'enum'; opts: string[]; label: string }
@@ -137,6 +142,8 @@ function reloadRules() {
   const extra = JSON.parse(getSetting('platform.rules.builtin') ?? '{}') as { disabled?: string[]; overrides?: Record<string, number> };
   const rows = db.prepare('SELECT * FROM custom_rules WHERE enabled = 1 ORDER BY level DESC, created_at').all() as unknown as CRow[];
   setRuleConfig({ disabled: extra.disabled ?? [], overrides: extra.overrides ?? {}, custom: rows.map(compile) });
+  const off = new Set(extra.disabled ?? []);
+  setCorrelationConfig(() => off, dedupMinutes);
 }
 reloadRules();
 function flushHits() {
@@ -177,6 +184,7 @@ export function purge(): Record<string, number> {
     jobs: Number(db.prepare("DELETE FROM jobs WHERE status IN ('done', 'failed') AND finished_at < ?").run(now - (r.jobsDays as number) * DAY).changes),
     scans: 0,
   };
+  purgeStats(now - Math.max(r.alertsDays as number, r.eventsDays as number) * DAY);
   for (const t of ['expo_scans', 'web_scans']) { try { out.scans += Number(db.prepare(`DELETE FROM ${t} WHERE at < ?`).run(now - (r.scansDays as number) * DAY).changes); } catch { /* table absente */ } }
   return out;
 }

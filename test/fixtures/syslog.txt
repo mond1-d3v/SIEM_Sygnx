@@ -1,0 +1,7 @@
+<38>Dec 17 09:14:02 srv-web01 sshd[2211]: Failed password for invalid user admin from 203.0.113.45 port 51122 ssh2
+<38>Dec 17 09:14:09 srv-web01 sshd[2211]: Accepted publickey for deploy from 198.51.100.7 port 40022 ssh2: ED25519 SHA256:abc
+<86>Dec 17 09:15:00 srv-web01 sudo:   alice : TTY=pts/0 ; PWD=/home/alice ; USER=root ; COMMAND=/usr/bin/rm -f /var/log/auth.log
+<86>Dec 17 09:15:30 srv-web01 sudo:   alice : TTY=pts/0 ; PWD=/home/alice ; USER=root ; COMMAND=/usr/sbin/usermod -aG sudo mallory
+<165>1 2026-12-17T09:16:00.123Z fw-paris fortigate - - - date=2026-12-17 time=09:16:00 devname="FGT-PARIS" logid="0000000013" type="traffic" subtype="forward" level="notice" srcip=10.0.0.12 srcport=51515 dstip=203.0.113.80 dstport=443 action="accept" policyid=12 service="HTTPS"
+<134>Dec 17 09:17:00 pfsense filterlog[4242]: 5,,,1000000103,igb0,match,block,in,4,0x0,,64,0,0,DF,6,tcp,60,203.0.113.99,10.0.0.5,51000,3389,0,S,1,,64240,,mss
+<11>Dec 17 09:18:00 srv-db01 kernel: Out of memory: Killed process 1234 (postgres)

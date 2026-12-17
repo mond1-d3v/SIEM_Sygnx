@@ -15,7 +15,8 @@ import { HttpError, readJson, route, send, str, type Ctx } from './http.ts';
 import { requireUser } from './auth.ts';
 import { audit } from './audit.ts';
 import { allow, safeEqual, sha256 } from './security.ts';
-import { classify, type Level } from './rules.ts';
+import { type Level } from './rules.ts';
+import { insertEvents } from './events.ts';
 import { requireTransport } from './agents.ts';
 import { tlsMaterial, tlsEvents } from './tls.ts';
 
@@ -74,16 +75,12 @@ function enqueue(e: Ev) {
   c.received++; c.last = Date.now(); c.host = e.host;
   queue.push(e);
 }
-const insert = db.prepare('INSERT INTO events (agent_id, host, ts, source, level, msg, fields, rule, rlevel, mitre) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
 function flush() {
   if (!queue.length && !counters.size) return;
   const batch = queue.splice(0, 5000);
   db.exec('BEGIN IMMEDIATE');
   try {
-    for (const e of batch) {
-      const { rule, fields } = classify(e.msg, e.source, e.level, e.fields);
-      insert.run(e.host, e.ts, e.source, e.level, e.msg, JSON.stringify(fields), rule.id, rule.level, rule.mitre ?? null);
-    }
+    insertEvents(batch.map(({ host, ts, source, level, msg, fields }) => ({ host, ts, source, level, msg, fields })));
     const up = db.prepare('UPDATE log_sources SET received = received + ?, dropped = dropped + ?, last_seen = MAX(COALESCE(last_seen, 0), ?), last_host = ? WHERE id = ?');
     for (const [id, c] of counters) up.run(c.received, c.dropped, c.last, c.host.slice(0, 120) || null, id);
     counters.clear();

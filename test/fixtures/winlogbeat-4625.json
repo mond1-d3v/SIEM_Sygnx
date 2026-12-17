@@ -1,0 +1,12 @@
+{
+  "@timestamp": "2026-12-17T08:30:00.000Z",
+  "message": "An account failed to log on.",
+  "agent": { "type": "winlogbeat", "version": "8.15.0", "hostname": "DC01" },
+  "host": { "name": "dc01.corp.example" },
+  "event": { "code": "4625", "provider": "Microsoft-Windows-Security-Auditing" },
+  "log": { "level": "information" },
+  "winlog": {
+    "channel": "Security", "event_id": 4625, "provider_name": "Microsoft-Windows-Security-Auditing",
+    "event_data": { "TargetUserName": "j.martin", "IpAddress": "203.0.113.45", "LogonType": "3", "Status": "0xc000006d" }
+  }
+}

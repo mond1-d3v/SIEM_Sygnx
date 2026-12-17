@@ -9,7 +9,9 @@ import { HttpError, readJson, route } from './http.ts';
 import { requireUser } from './auth.ts';
 import { audit, listAudit, verifyAudit } from './audit.ts';
 import { findings, machineScores } from './agents.ts';
-import { MITRE_NAMES, sevOfLevel } from './rules.ts';
+import { MITRE_NAMES } from './rules.ts';
+import { eventOut, searchEvents, stats24h, topStats, type EventRow } from './events.ts';
+import { QueryError } from './query.ts';
 
 interface AgentFull {
   id: string; hostname: string; platform: string; os_id: string | null; os_name: string | null; os_version: string | null; kernel: string | null; kind: string;
@@ -61,26 +63,12 @@ function history(ids: string[]) {
   return out;
 }
 
-type EventRow = { id: number; host: string; ts: number; source: string; level: string; msg: string; fields: string; rule: string; rlevel: number; mitre: string | null };
-const eventOut = (e: EventRow) => ({ id: e.id, at: e.ts, host: e.host, source: e.source, level: e.level, msg: e.msg, fields: JSON.parse(e.fields) as Record<string, string>, rule: e.rule, rlevel: e.rlevel, mitre: e.mitre ?? undefined });
-
 function stats() {
-  const now = Date.now(), from = now - 24 * 3_600_000;
-  const hourStart = Math.floor(now / 3_600_000) * 3_600_000;
-  const buckets = Array.from({ length: 24 }, (_, i) => ({ start: hourStart - (23 - i) * 3_600_000, h: new Date(hourStart - (23 - i) * 3_600_000).getHours(), info: 0, warning: 0, critical: 0 }));
-  const rows = db.prepare('SELECT ts, level, rlevel FROM events WHERE ts > ?').all(from) as { ts: number; level: string; rlevel: number }[];
-  const levels = { critical: 0, high: 0, medium: 0, low: 0 };
-  const mitre = new Map<string, number>();
-  for (const r of rows) {
-    const b = buckets[Math.min(23, Math.max(0, Math.floor((r.ts - buckets[0].start) / 3_600_000)))];
-    if (r.level === 'critical' || r.rlevel >= 12) b.critical++; else if (r.level === 'warning' || r.level === 'error') b.warning++; else b.info++;
-    levels[sevOfLevel(r.rlevel) as keyof typeof levels]++;
-  }
-  for (const r of db.prepare('SELECT mitre, COUNT(*) AS n FROM events WHERE ts > ? AND mitre IS NOT NULL GROUP BY mitre ORDER BY n DESC LIMIT 6').all(from) as { mitre: string; n: number }[]) mitre.set(r.mitre, r.n);
+  const s = stats24h();
   return {
-    events24h: buckets.map(({ h, info, warning, critical }) => ({ h, info, warning, critical })),
-    alertLevels24h: levels,
-    mitreTop: [...mitre].map(([id, n]) => ({ id, name: MITRE_NAMES[id] ?? id, tactic: '', n })),
+    events24h: s.buckets,
+    alertLevels24h: s.levels,
+    mitreTop: s.mitre.map(([id, n]) => ({ id, name: MITRE_NAMES[id] ?? id, tactic: '', n })),
   };
 }
 
@@ -120,15 +108,28 @@ export function registerConsoleRoutes() {
     };
   });
 
+  // Recherche dans tout l'historique (langage décrit dans query.ts), paginée par identifiant décroissant.
   route('GET', '/api/events', c => {
-    requireUser(c);
-    const limit = Math.min(Math.max(Number(c.query.get('limit')) || 500, 1), 5000);
-    const before = Number(c.query.get('before')) || Number.MAX_SAFE_INTEGER;
+    const s = requireUser(c);
+    if (!allow('search:' + s.user.login, 120, 60_000)) throw new HttpError(429, 'trop_de_tentatives');
+    const n = (k: string) => { const v = Number(c.query.get(k)); return Number.isFinite(v) && v > 0 ? v : undefined; };
     const host = c.query.get('host');
-    const rows = host
-      ? db.prepare('SELECT * FROM events WHERE host = ? AND id < ? ORDER BY id DESC LIMIT ?').all(host, before, limit)
-      : db.prepare('SELECT * FROM events WHERE id < ? ORDER BY id DESC LIMIT ?').all(before, limit);
-    return (rows as unknown as EventRow[]).map(eventOut);
+    const q = [c.query.get('q') ?? '', host ? `host:"${host.replace(/"/g, '')}"` : ''].filter(Boolean).join(' ');
+    try {
+      return searchEvents({ q, from: n('from'), to: n('to'), before: n('before'), limit: n('limit'), histogram: c.query.get('histogram') === '1' });
+    } catch (e) {
+      if (e instanceof QueryError) throw new HttpError(400, 'requete_invalide', e.message);
+      throw e;
+    }
+  });
+
+  // Volumes par source, machine ou règle (compteurs horaires), pour la page Recherche.
+  route('GET', '/api/events/top', c => {
+    requireUser(c);
+    const dim = c.query.get('dim');
+    if (dim !== 'source' && dim !== 'host' && dim !== 'rule' && dim !== 'mitre') throw new HttpError(400, 'dimension_invalide');
+    const hours = Math.min(Math.max(Number(c.query.get('hours')) || 24, 1), 24 * 400);
+    return topStats(dim, Date.now() - hours * 3_600_000, 20);
   });
 
   // Journal d'activité : la console y verse les actions de l'utilisateur ; le serveur pose compte, IP et heure.

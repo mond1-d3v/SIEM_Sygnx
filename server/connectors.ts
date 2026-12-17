@@ -11,7 +11,8 @@ import { HttpError, readJson, route, send, type Ctx } from './http.ts';
 import { requireUser } from './auth.ts';
 import { audit } from './audit.ts';
 import { allow, safeEqual, seal, sha256, unseal } from './security.ts';
-import { classify, type Level } from './rules.ts';
+import { type Level } from './rules.ts';
+import { insertEvents } from './events.ts';
 import { DRIVERS, type Cfg, type Driver, type NormEvent } from './drivers.ts';
 
 db.exec(`CREATE TABLE IF NOT EXISTS connectors (
@@ -26,22 +27,16 @@ const cfgOf = (r: Row): Cfg => { try { return JSON.parse(unseal(r.config)) as Cf
 const consoleUrl = () => config.publicUrl || 'console Sygnx';
 
 // ---------------------------------------------------------------- Insertion des événements dans le SIEM
-const insert = db.prepare('INSERT INTO events (agent_id, host, ts, source, level, msg, fields, rule, rlevel, mitre) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
 const lvlName = (n: number): Level => (n >= 12 ? 'critical' : n >= 7 ? 'error' : n >= 5 ? 'warning' : 'info');
 export function store(events: NormEvent[]): number {
   if (!events.length) return 0;
   const now = Date.now();
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    for (const e of events.slice(0, 20_000)) {
-      const ts = Number.isFinite(e.ts) && e.ts > now - 400 * 86_400_000 && e.ts < now + 300_000 ? Math.round(e.ts) : now;
-      const fields: Record<string, string> = { ...(e.fields ?? {}), sygnx_level: String(Math.max(0, Math.min(15, Math.round(e.level)))), ...(e.rule ? { sygnx_rule: e.rule } : {}), ...(e.mitre ? { sygnx_mitre: e.mitre } : {}) };
-      const { rule, fields: f } = classify(e.msg, e.source, lvlName(e.level), fields);
-      insert.run(e.host, ts, e.source, lvlName(rule.level), e.msg, JSON.stringify(f), rule.id, rule.level, rule.mitre ?? null);
-    }
-    db.exec('COMMIT');
-  } catch (err) { db.exec('ROLLBACK'); throw err; }
-  return Math.min(events.length, 20_000);
+  return insertEvents(events.slice(0, 20_000).map(e => {
+    const ts = Number.isFinite(e.ts) && e.ts > now - 400 * 86_400_000 && e.ts < now + 300_000 ? Math.round(e.ts) : now;
+    // Niveau et règle proposés par la source : retenus par classify() si aucune règle Sygnx ne fait mieux.
+    const fields: Record<string, string> = { ...(e.fields ?? {}), sygnx_level: String(Math.max(0, Math.min(15, Math.round(e.level)))), ...(e.rule ? { sygnx_rule: e.rule } : {}), ...(e.mitre ? { sygnx_mitre: e.mitre } : {}) };
+    return { host: e.host, ts, source: e.source, level: lvlName(e.level), msg: e.msg, fields };
+  }));
 }
 
 // ---------------------------------------------------------------- Collecte périodique

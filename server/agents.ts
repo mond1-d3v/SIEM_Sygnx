@@ -6,7 +6,8 @@ import { HttpError, num, optStr, readJson, route, str, type Ctx } from './http.t
 import { allow, safeEqual, sha256, token } from './security.ts';
 import { audit } from './audit.ts';
 import { requireUser } from './auth.ts';
-import { CHECKS, classify, IMPACT, portChecks, type Level } from './rules.ts';
+import { CHECKS, IMPACT, portChecks, type Level } from './rules.ts';
+import { insertEvents, type NewEvent } from './events.ts';
 
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/;
 const LEVELS = new Set<Level>(['critical', 'error', 'warning', 'info', 'debug']);
@@ -151,11 +152,8 @@ export function registerAgentRoutes() {
 }
 
 function ingestEvents(a: AgentRow, b: Record<string, unknown>, now: number) {
-  const ins = db.prepare('INSERT INTO events (agent_id, host, ts, source, level, msg, fields, rule, rlevel, mitre) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-  const add = (ts: number, source: string, level: Level, msg: string, fields: Record<string, string>) => {
-    const { rule, fields: f } = classify(msg, source, level, fields);
-    ins.run(a.id, a.hostname, ts, source, level, msg, JSON.stringify(f), rule.id, rule.level, rule.mitre ?? null);
-  };
+  const batch: NewEvent[] = [];
+  const add = (ts: number, source: string, level: Level, msg: string, fields: Record<string, string>) => { batch.push({ agentId: a.id, host: a.hostname, ts, source, level, msg, fields }); };
   const clampTs = (t: number | undefined) => (t && t > now - 30 * 86_400_000 && t < now + 300_000 ? t : now);
   // Linux : objets journald bruts (journalctl -o json), déjà échappés par journald.
   for (const raw of (Array.isArray(b.journal) ? b.journal : []).slice(0, 2000)) {
@@ -179,6 +177,7 @@ function ingestEvents(a: AgentRow, b: Record<string, unknown>, now: number) {
     const ts = typeof e.ts === 'number' ? e.ts : typeof e.ts === 'string' ? Date.parse(e.ts) : now;
     add(clampTs(ts), S(e.source, 40) ?? 'windows', level, msg, fields);
   }
+  insertEvents(batch);
 }
 
 // ---------------------------------------------------------------- Routes console : jetons, agents, tâches
