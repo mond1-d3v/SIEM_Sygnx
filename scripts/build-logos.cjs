@@ -30,6 +30,12 @@ const siMap = { trivy: 'siTrivy', proxmox: 'siProxmox', nvidia: 'siNvidia', veea
   sage: 'siSage', f5: 'siF5', brevo: 'siBrevo', gmail: 'siGmail', okta2: 'siOkta' };
 const png = { wazuh: 'wazuh', suricata: 'suricata', crowdsec: 'crowdsecurity', openvas: 'greenbone', fail2ban: 'fail2ban', nmap: 'nmap', hadolint: 'hadolint',
   kubescape: 'kubescape', grype: 'anchore', lynis: 'CISOfy', nuclei: 'projectdiscovery', gitleaks: 'gitleaks', pingcastle: 'netwrix', truenas: 'truenas', aqua: 'aquasecurity' };
+// Seuls les produits avec lesquels Sygnx s'intègre réellement ont un logo ; les autres affichent un monogramme.
+const KEEP = new Set(`ad ansible auth0 aws azure backblaze bitbucket bitwarden cisco citrix cloudflare crowdstrike digitalocean docker f5 fortinet gcp github
+  gitlab hetzner jenkins jira jumpcloud keycloak kubernetes microsoft mikrotik nutanix okta openstack opsgenie oracle ovh pagerduty pfsense proxmox qualys
+  scaleway sentinelone servicenow synology tenable terraform truenas ubiquiti veeam vmware windows zendesk slack teams mattermost discord webhook clamav
+  crowdsec fail2ban gitleaks linux lynis nmap owasp prometheus suricata trivy zabbix ubuntu debian redhat rocky opnsense powershell bash`.split(/\s+/));
+for (const m of [map, siMap, png]) for (const k of Object.keys(m)) if (!KEEP.has(k)) delete m[k];
 const out = {};
 for (const [k, ref] of Object.entries(map)) {
   const [s, n] = ref.split(':'); const set = sets[s]; const ic = set.icons[n];
@@ -45,5 +51,5 @@ fs.mkdirSync('public/brands', { recursive: true });
 for (const [k, v] of Object.entries(out)) fs.writeFileSync(`public/brands/${k}.svg`, v.svg);
 const lines = Object.entries(out).map(([k, v]) => `  ${JSON.stringify(k)}: { src: '/brands/${k}.svg', ratio: ${v.ratio} },`);
 for (const [k, f] of Object.entries(png)) lines.push(`  ${JSON.stringify(k)}: { src: '/logos/${f}.png', ratio: 1, raster: true },`);
-fs.writeFileSync('src/assets/logos.ts', `// Généré par scripts/build-logos.cjs — logos officiels des éditeurs (fichiers dans public/brands). Ne pas modifier à la main.\nexport interface Logo { src: string; ratio: number; raster?: boolean }\nexport const LOGOS: Record<string, Logo> = {\n${lines.join('\n')}\n};\n`);
+fs.writeFileSync('src/assets/logos.ts', `// Logos des produits avec lesquels Sygnx s'intègre réellement (pilote, source de journaux, canal, outil du catalogue ou système pris en charge).\n// Généré par scripts/build-logos.cjs à partir de sa liste KEEP. Ne pas modifier à la main.\nexport interface Logo { src: string; ratio: number; raster?: boolean }\nexport const LOGOS: Record<string, Logo> = {\n${lines.join('\n')}\n};\n`);
 console.log(Object.keys(out).length + Object.keys(png).length, 'logos', Object.entries(out).filter(([, v]) => v.ratio > 1.3).map(([k, v]) => k + ':' + v.ratio).join(' '));
