@@ -13,7 +13,7 @@
 #  - seules les actions d'une liste blanche peuvent être demandées par la console (aucune commande arbitraire).
 
 $ErrorActionPreference = 'Stop'
-$AgentVersion = '1.1.0'
+$AgentVersion = '1.2.0'
 $Preset = @{ Url = '__SYGNX_URL__'; Token = '__SYGNX_TOKEN__'; AllowHttp = '__SYGNX_ALLOW_HTTP__' }
 
 function Get-Opt([string]$name, [string]$preset) {
@@ -253,22 +253,32 @@ function Get-AdAudit([bool]$force) {
 }
 
 $script:NextCursor = $null
+# Lignes de commande envoyées au serveur (4688) : suppression des sauvegardes et PowerShell encodé. Tout le reste reste sur la machine.
+$SuspiciousCmd = '(?i)vssadmin(\.exe)?"?\s+(delete|resize)|wmic(\.exe)?"?\s+shadowcopy|wbadmin(\.exe)?"?\s+delete|bcdedit(\.exe)?.*recoveryenabled|win32_shadowcopy|(powershell|pwsh)(\.exe)?"?\s.*\s[-/]e(nc|ncodedcommand|c)?\s'
 function Get-Events {
   $cursorFile = Join-Path $SygnxHome 'events.cursor'
   $since = (Get-Date).AddHours(-1)
   if (Test-Path $cursorFile) { try { $since = [DateTime]::Parse((Get-Content $cursorFile -Raw).Trim(), [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToLocalTime() } catch { } }
+  $sinceUtc = $since.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
   $queries = @(
     @{ f = @{ LogName = 'System', 'Application'; Level = 1, 2, 3; StartTime = $since }; src = $null },
-    @{ f = @{ LogName = 'System'; Id = 7045; StartTime = $since }; src = 'system' },
-    @{ f = @{ LogName = 'Security'; Id = 4625, 4740, 4720, 4728, 4732, 4756, 1102; StartTime = $since }; src = 'windows-security' },
-    @{ f = @{ LogName = 'Microsoft-Windows-Windows Defender/Operational'; Id = 1116, 1117; StartTime = $since }; src = 'defender' },
+    @{ f = @{ LogName = 'System'; Id = 7045, 104; StartTime = $since }; src = 'system' },
+    @{ f = @{ LogName = 'Security'; Id = 4625, 4740, 4720, 4724, 4728, 4732, 4756, 4698, 1102; StartTime = $since }; src = 'windows-security' },
+    # Ouvertures de session Bureau à distance (type 10) uniquement : les autres types sont trop volumineux sur un contrôleur de domaine.
+    @{ x = "*[System[(EventID=4624) and TimeCreated[@SystemTime>='$sinceUtc']] and EventData[Data[@Name='LogonType']='10']]"; log = 'Security'; src = 'windows-security' },
+    # Créations de processus : seules les lignes de commande typiques des rançongiciels et de PowerShell encodé sont envoyées.
+    @{ x = "*[System[(EventID=4688) and TimeCreated[@SystemTime>='$sinceUtc']]]"; log = 'Security'; src = 'windows-security'; keep = $SuspiciousCmd },
+    @{ f = @{ LogName = 'Microsoft-Windows-Windows Defender/Operational'; Id = 1116, 1117, 5001, 5010, 5012; StartTime = $since }; src = 'defender' },
     @{ f = @{ LogName = 'Microsoft-Windows-Sysmon/Operational'; Id = 8, 25, 255; StartTime = $since }; src = 'sysmon' },
     @{ f = @{ LogName = 'Microsoft-Windows-Hyper-V-VMMS-Admin', 'Microsoft-Windows-Hyper-V-Worker-Admin'; Level = 1, 2, 3; StartTime = $since }; src = 'hyperv' }
   )
   $list = New-Object System.Collections.ArrayList
   $max = $since
   foreach ($q in $queries) {
-    try { $evs = Get-WinEvent -FilterHashtable $q.f -MaxEvents 300 -ErrorAction Stop } catch { continue } # journal absent ou illisible
+    try {
+      if ($q.x) { $evs = Get-WinEvent -LogName $q.log -FilterXPath $q.x -MaxEvents 300 -ErrorAction Stop }
+      else { $evs = Get-WinEvent -FilterHashtable $q.f -MaxEvents 300 -ErrorAction Stop }
+    } catch { continue } # journal absent, illisible ou aucun événement
     foreach ($e in $evs) {
       if ($e.TimeCreated -le $since) { continue }
       if ($e.TimeCreated -gt $max) { $max = $e.TimeCreated }
@@ -279,6 +289,14 @@ function Get-Events {
       $fields = [ordered]@{ event_id = "$($e.Id)"; provider = "$($e.ProviderName)" }
       try {
         if ($e.Id -eq 4625) { $fields.user = "$($e.Properties[5].Value)"; $fields.src_ip = "$($e.Properties[19].Value)"; if ($level -eq 'info') { $level = 'warning' } }
+        elseif ($e.Id -eq 4624) { $fields.user = "$($e.Properties[5].Value)"; $fields.logon_type = "$($e.Properties[8].Value)"; $fields.src_ip = "$($e.Properties[18].Value)" }
+        elseif ($e.Id -eq 4688) {
+          $fields.cmd = "$($e.Properties[8].Value)"; $fields.image = "$($e.Properties[5].Value)"; $fields.user = "$($e.Properties[1].Value)"
+          if ($fields.cmd.Length -gt 1000) { $fields.cmd = $fields.cmd.Substring(0, 1000) }
+          if ($q.keep -and $fields.cmd -notmatch $q.keep) { continue }
+        }
+        elseif ($e.Id -eq 4698) { $fields.task = "$($e.Properties[4].Value)"; $fields.by = "$($e.Properties[1].Value)" }
+        elseif ($e.Id -eq 4724) { $fields.user = "$($e.Properties[0].Value)"; $fields.by = "$($e.Properties[4].Value)" }
         elseif ($e.Id -eq 4740) { $fields.user = "$($e.Properties[0].Value)"; $fields.caller = "$($e.Properties[1].Value)"; $level = 'warning' }
         elseif ($e.Id -in 4728, 4732, 4756) { $fields.member = "$($e.Properties[0].Value)"; $fields.group = "$($e.Properties[2].Value)"; $fields.by = "$($e.Properties[6].Value)" }
         elseif ($e.Id -eq 4720) { $fields.user = "$($e.Properties[0].Value)"; $fields.by = "$($e.Properties[4].Value)" }
