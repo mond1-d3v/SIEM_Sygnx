@@ -244,14 +244,6 @@ const pentestsDemo = [
   { id: 'p3', name: 'Application web — ERP', scope: 'erp.corp.local', method: 'OWASP WSTG', progress: 0, status: 'Planifié', date: '20/12/2026', results: { c: 0, h: 0, m: 0, l: 0 } },
 ];
 export const pentests: typeof pentestsDemo = DEMO ? pentestsDemo : [];
-const killChainDemo = [
-  { step: 'Reconnaissance', state: 'done', note: '42 hôtes, 118 services' },
-  { step: 'Accès initial', state: 'done', note: 'Mot de passe faible (n.garnier)' },
-  { step: 'Élévation de privilèges', state: 'done', note: 'GPO modifiable par Utilisateurs authentifiés' },
-  { step: 'Mouvement latéral', state: 'running', note: 'Pass-the-hash vers rh-app-01…' },
-  { step: 'Exfiltration simulée', state: 'todo', note: '—' },
-];
-export const killChain: typeof killChainDemo = DEMO ? killChainDemo : [];
 
 // ---------------------------------------------------------------- Events (24h)
 export const events24h = Array.from({ length: 24 }, (_, h) => {

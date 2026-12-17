@@ -77,7 +77,7 @@ export function WebAudit() {
 
   return (
     <>
-      <Card className="c-12" title="Test applicatif web : OWASP Top 10 (2025)" sub={DEMO ? 'Démo : aucun test n\'est exécuté' : 'Test non destructif, réservé aux domaines dont vous avez prouvé la propriété (Exposition externe)'} icon={<AppWindow size={18} className="faint" />}>
+      <Card className="c-12" title="Contrôle de configuration web : OWASP Top 10 (2025)" sub={DEMO ? 'Démo : aucun test n\'est exécuté' : 'Test non destructif, réservé aux domaines dont vous avez prouvé la propriété (Exposition externe)'} icon={<AppWindow size={18} className="faint" />}>
         {DEMO && <DemoNotice what="Les constats affichés sont des exemples, l'adresse saisie n'est pas contactée." />}
         <form className="col" style={{ gap: 10 }} onSubmit={launch}>
           <div className="row wrap" style={{ gap: 10 }}>
