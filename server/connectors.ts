@@ -12,7 +12,7 @@ import { audit } from './audit.ts';
 import { allow, safeEqual, seal, sha256, unseal } from './security.ts';
 import { type Level } from './rules.ts';
 import { insertEvents } from './events.ts';
-import { DRIVERS, type Cfg, type Driver, type NormEvent } from './drivers.ts';
+import { DRIVERS, type Cfg, type Driver, type NormEvent } from './drivers/index.ts';
 
 db.exec(`CREATE TABLE IF NOT EXISTS connectors (
   id TEXT PRIMARY KEY, config TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, interval_min INTEGER NOT NULL DEFAULT 5,
