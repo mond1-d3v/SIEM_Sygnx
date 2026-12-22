@@ -2,7 +2,7 @@ import { lazy, startTransition, Suspense, useEffect, useRef, useState, type Comp
 import {
   LayoutDashboard, Server, ScrollText, LayoutGrid, Radar, Network, ShieldCheck, Bug, Activity, Swords, FileCode2,
   Store, Plug, UserCheck, Settings, Search, Bell, Sun, Moon, Menu, ChevronDown, ChevronRight, Clock, RefreshCw, HelpCircle,
-  LogOut, User, KeyRound, Check, Building2, CornerDownLeft, Bug as BugIcon,
+  LogOut, User, KeyRound, AlarmClock, Check, Building2, CornerDownLeft, Bug as BugIcon,
   Rocket, Globe, Siren, Users, PackageCheck, Radio, LifeBuoy, Scale, Umbrella, FileText, BadgeCheck, Compass, Sparkles, X, Smile, Eye, Lock,
 } from 'lucide-react';
 import { Toaster, SygnxLogo, SevBadge } from './components/ui';
@@ -26,6 +26,7 @@ import { useAssets } from './data/inventory';
 import Login from './pages/Login';
 import { api, setCsrf } from './data/api';
 import { startRemote, stopRemote, useRemote, refresh } from './data/remote';
+import { Nis2Chip } from './components/Nis2Chip';
 // Modules des pages : chargés à la demande, puis préchargés en arrière-plan une fois la console affichée,
 // pour que chaque navigation soit instantanée.
 const PAGES = {
@@ -54,6 +55,7 @@ const PAGES = {
   Services: () => import('./pages/Services'),
   LogSources: () => import('./pages/LogSources'),
   Incidents: () => import('./pages/Incidents'),
+  Nis2: () => import('./pages/Nis2'),
 };
 const Dashboard = lazy(PAGES.Dashboard);
 const Machines = lazy(PAGES.Machines);
@@ -80,6 +82,7 @@ const Insurance = lazy(PAGES.Insurance);
 const Report = lazy(PAGES.Report);
 const Trust = lazy(PAGES.Trust);
 const Incidents = lazy(PAGES.Incidents);
+const Nis2 = lazy(PAGES.Nis2);
 
 // demo : page visible uniquement dans la démo. L'espace réel se limite aux pages entièrement alimentées par le serveur et les agents :
 // une page réelle est réelle ou masquée, jamais à moitié factice.
@@ -87,7 +90,7 @@ type Route = NavItem & { el: ComponentType; demo?: true };
 const allGroups: { name: string; items: Route[] }[] = [
   { name: 'Supervision', items: [
     { id: 'overview', label: "Vue d'ensemble", icon: LayoutDashboard, el: Dashboard },
-    { id: 'machines', label: 'Agents & actifs', icon: Server, el: Machines, badge: { n: 41 } },
+    { id: 'machines', label: 'Agents & actifs', icon: Server, el: Machines, badge: { n: fleet.length } },
     { id: 'incidents', label: 'Incidents', icon: Siren, el: Incidents, badge: { n: 2, tone: 'crit' } },
     { id: 'logs', label: 'Recherche', icon: ScrollText, el: Logs },
     { id: 'dashboards', label: 'Tableaux de bord', icon: LayoutGrid, el: Dashboards, demo: true },
@@ -106,6 +109,7 @@ const allGroups: { name: string; items: Route[] }[] = [
   ] },
   { name: 'Conformité', items: [
     { id: 'compliance', label: 'Conformité NIS2', icon: Scale, el: Compliance },
+    { id: 'nis2', label: 'Crise NIS2 · art. 23', icon: AlarmClock, el: Nis2 },
     { id: 'report', label: 'Rapport de direction', icon: FileText, el: Report },
     { id: 'insurance', label: 'Assurance cyber', icon: Umbrella, el: Insurance, demo: true },
   ] },
@@ -271,7 +275,7 @@ export default function App() {
                 <div style={{ padding: 6 }}>
                   {(demo ? [[org.name, 'Production', true], [org.name, 'Préproduction', false], ['Filiale Lyon', 'Production', false]] : [[org.name, org.env, true]]).map(([n, e, on], i) => (
                     <button key={i} className="menu-item" onClick={() => { setPop(''); record({ category: 'navigation', action: `Changement d'environnement : ${n} · ${e}`, result: 'info' }); toast(`Environnement « ${n} · ${e} »`, 'info'); }}>
-                      <div className="org-logo" style={{ width: 24, height: 24, fontSize: 10, background: i === 2 ? 'linear-gradient(135deg,#3b82f6,#1d4ed8)' : undefined }}>{i === 2 ? 'FL' : org.short}</div>
+                      <div className="org-logo" style={{ width: 24, height: 24, fontSize: 10, background: i === 2 ? 'var(--s3)' : undefined }}>{i === 2 ? 'FL' : org.short}</div>
                       <div><div style={{ fontWeight: 600 }}>{n as string}</div><div className="faint" style={{ fontSize: 11.5 }}>{e as string}</div></div>
                       {on && <Check size={15} color="var(--accent)" style={{ marginLeft: 'auto' }} />}
                     </button>
@@ -282,6 +286,7 @@ export default function App() {
           </div>
           <div className="ab-search" onClick={() => setCmdk(true)}><Search size={15} /><span className="hide-sm">Rechercher un agent, une IP, une CVE, une page…</span><span className="kbd hide-sm">Ctrl K</span></div>
           <div className="row" style={{ marginLeft: 'auto', gap: 6 }}>
+            <Nis2Chip />
             <div style={{ position: 'relative' }}>
               <button className="ab-btn outline" onClick={toggle('time')}><Clock size={15} /><span className="hide-sm">{RANGES.find(r => r.id === range)!.label}</span><ChevronDown size={14} /></button>
               {pop === 'time' && (

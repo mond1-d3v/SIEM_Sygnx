@@ -14,6 +14,8 @@ import { EXPLAIN } from '../data/explain';
 import { PAGE_HELP } from '../data/help';
 import { EmptyState } from '../components/DeployAgents';
 import { demoIncidents, type Status, type Inc, type Detail } from '../data/incidents';
+import { Nis2Panel, EvidenceButton } from '../components/Nis2Panel';
+import { useDeclarations, nextStage, left } from '../data/nis2';
 
 const LABEL: Record<Status, string> = { new: 'Nouveau', in_progress: 'En cours', resolved: 'Résolu', false_positive: 'Faux positif' };
 const ICON: Record<Status, typeof CircleDot> = { new: CircleDot, in_progress: Loader2, resolved: CheckCircle2, false_positive: Ban };
@@ -70,6 +72,7 @@ export default function Incidents() {
   };
 
   const open = (counts.new ?? 0) + (counts.in_progress ?? 0);
+  const decls = useDeclarations();
   return (
     <>
       <div className="page-head">
@@ -92,7 +95,8 @@ export default function Incidents() {
           <tbody>{list.map(i => { const I = ICON[i.status]; return (
             <tr key={i.id} className="clickable" onClick={() => void openOne(i.id)}>
               <td className="mono faint">{i.id}</td>
-              <td style={{ fontWeight: 600, maxWidth: 420 }}>{i.title}</td>
+              <td style={{ fontWeight: 600, maxWidth: 420 }}>{i.title}{(() => { const dl = decls.find(x => x.incidentId === i.id); if (!dl) return null; const n = nextStage(dl);
+                return <span className={`nis2-tag ${n && n.dueAt - Date.now() < 6 * 3_600_000 ? 'urgent' : ''}`} title="Déclaration NIS2 (article 23)">NIS2 · {n ? `${n.label.toLowerCase()} ${n.overdue ? left(n.dueAt) : 'dans ' + left(n.dueAt)}` : 'clôturée'}</span>; })()}</td>
               <td>{i.host}</td>
               <td>{i.technique ? <span className="mitre" title={i.techniqueName ?? ''}>{i.technique}</span> : <span className="faint">—</span>}</td>
               <td><Level l={i.level} /></td>
@@ -136,9 +140,11 @@ function IncidentDrawer({ d, onClose, onUpdate }: { d: Detail; onClose: () => vo
               <option value="">Non assigné</option>{people.map(p => <option key={p} value={p}>{p}</option>)}
             </select></label>
           <button className="btn sm" onClick={() => void exportMd()}><Download size={13} />Exporter</button>
+          <EvidenceButton d={d} />
         </div>
       </div>
       <div style={{ paddingTop: 18, display: 'grid', gap: 18 }}>
+        <Nis2Panel key={d.id} d={d} />
         <div className="row wrap" style={{ gap: 18, fontSize: 13 }}>
           <span><span className="faint">Machine </span><b>{d.host}</b></span>
           <span><span className="faint">Période </span>{fmt(d.firstAt)} → {fmt(d.lastAt)}</span>

@@ -1101,3 +1101,98 @@ button.list-row:hover { color: var(--accent); }
 .topo-node.off { opacity: .62; border-style: dashed; }
 .topo-badge { position: absolute; top: -8px; right: -8px; display: inline-flex; align-items: center; gap: 2px; min-width: 20px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--crit); color: #fff; font-size: 10.5px; font-weight: 700; }
 .topo-zone-alert { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; padding: 0 6px; border-radius: 8px; background: var(--crit); color: #fff; font-size: 10.5px; font-weight: 700; }
+
+/* =========================================================== Mode crise NIS2 (article 23) */
+.btn.xs { height: 26px; padding: 0 8px; font-size: 12px; border-radius: 7px; gap: 5px; }
+.field > span { font-size: 12px; font-weight: 600; color: var(--text-2); }
+textarea.input { height: auto; min-height: 60px; padding: 8px 10px; line-height: 1.45; resize: vertical; }
+.nis2-box { border: 1px solid var(--border); border-radius: var(--r-md); padding: 14px; background: var(--card); font-size: 13px; }
+.nis2-box.declared { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+.nis2-verdict { padding: 10px 12px; border-radius: var(--r-sm); background: var(--fill-2); color: var(--text-2); font-size: 12.5px; }
+.nis2-verdict.on { background: var(--crit-soft); color: var(--crit-ink); }
+.nis2-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.nis2-steps li { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.nis2-steps li:first-child { border-top: 0; }
+.nis2-dot { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--fill); color: var(--text-2); }
+.nis2-steps li.done .nis2-dot { background: var(--good-soft); color: var(--good-ink); }
+.nis2-steps li.urgent .nis2-dot { background: var(--warn-soft); color: var(--warn-ink); }
+.nis2-steps li.late .nis2-dot { background: var(--crit); color: #fff; }
+.nis2-due { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.nis2-steps li.urgent .nis2-due { color: var(--warn-ink); font-weight: 600; }
+.nis2-steps li.late .nis2-due { color: var(--crit-ink); font-weight: 700; }
+.nis2-tag { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 600; background: var(--accent-soft); color: var(--info-ink); vertical-align: 1px; white-space: nowrap; }
+.nis2-tag.urgent { background: var(--crit-soft); color: var(--crit-ink); }
+.nis2-chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 8px; border: 1px solid rgba(239, 68, 68, .45); background: rgba(239, 68, 68, .12); color: #fecaca; font-size: 12.5px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nis2-chip.calm { border-color: var(--ink-line); background: rgba(255,255,255,.04); color: var(--ink-text); }
+.nis2-chip:hover { filter: brightness(1.15); }
+.verify-drop { border: 1.5px dashed var(--border-strong); border-radius: var(--r-md); padding: 22px; text-align: center; background: var(--fill-2); cursor: pointer; }
+.verify-drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.verify-res { border-radius: var(--r-md); padding: 14px; font-size: 13px; display: grid; gap: 4px; }
+.verify-res.ok { background: var(--good-soft); color: var(--good-ink); }
+.verify-res.ko { background: var(--crit-soft); color: var(--crit-ink); }
+.verify-res dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 6px 0 0; color: var(--text); }
+.verify-res dt { color: var(--text-2); }
+.verify-res dd { margin: 0; overflow-wrap: anywhere; }
+
+/* ==========================================================================
+   Sygnx — design system v3 « sobre »
+   Une seule couleur d'accent (bleu Sygnx), des neutres ardoise, et la couleur
+   réservée à l'état (critique, élevé, moyen, sain). Pas de dégradés décoratifs,
+   pas de halos : une console de travail, lisible et calme.
+   ========================================================================== */
+:root {
+  /* Séries de graphiques : nuances de bleu puis d'ardoise (plus d'arc-en-ciel). */
+  --s1: #2563eb; --s2: #60a5fa; --s3: #1e40af; --s4: #93c5fd; --s5: #64748b; --s6: #94a3b8; --s7: #3b82f6; --s8: #dc2626;
+  /* États : tons désaturés, encres sombres pour le texte. */
+  --good: #16a34a;  --good-soft: rgba(22, 163, 74, 0.1);   --good-ink: #15803d;
+  --warn: #d97706;  --warn-soft: rgba(217, 119, 6, 0.11);  --warn-ink: #92400e;
+  --serious: #ea580c; --serious-soft: rgba(234, 88, 12, 0.1); --serious-ink: #9a3412;
+  --crit: #dc2626;  --crit-soft: rgba(220, 38, 38, 0.09);  --crit-ink: #b91c1c;
+  --brand-grad: #2563eb;
+  --accent-glow: rgba(37, 99, 235, 0.18);
+  --shadow-md: 0 4px 16px rgba(15, 23, 42, 0.07);
+}
+:root[data-theme="dark"] {
+  --s1: #3b82f6; --s2: #60a5fa; --s3: #93c5fd; --s4: #1d4ed8; --s5: #94a3b8; --s6: #64748b; --s7: #7aa7ff; --s8: #f87171;
+  --good: #22c55e;  --good-soft: rgba(34, 197, 94, 0.13);  --good-ink: #4ade80;
+  --warn: #f59e0b;  --warn-soft: rgba(245, 158, 11, 0.13); --warn-ink: #fbbf24;
+  --serious: #f97316; --serious-soft: rgba(249, 115, 22, 0.14); --serious-ink: #fdba74;
+  --crit: #ef4444;  --crit-soft: rgba(239, 68, 68, 0.16);  --crit-ink: #fca5a5;
+  --brand-grad: #3b74f0;
+  --accent-glow: rgba(37, 99, 235, 0.25);
+}
+
+/* Barre d'application : plus de liseré dégradé. */
+.appbar::after { display: none; }
+
+/* Bandeau de posture : aplat bleu nuit, sans halos ni grille ni radar. */
+.hero { background: var(--ink); border: 1px solid var(--ink-line); border-radius: var(--r-xl); }
+.hero::before, .hero .radar { display: none; }
+
+/* Page de connexion : aplat bleu nuit avec une seule lumière discrète. */
+.login-art { background: radial-gradient(900px 520px at 85% -10%, rgba(37, 99, 235, .16), transparent 60%), #0b1226; }
+.login-cta .btn.primary { box-shadow: none; }
+
+/* Tuiles d'icônes : neutres partout (la couleur est réservée aux états). */
+.icon-tile, .icon-tile[style] { background: var(--fill-2) !important; color: var(--text-2) !important; box-shadow: inset 0 0 0 1px var(--border); }
+
+/* Navigation : l'élément actif est marqué par l'accent, sans halo. */
+.nav-item.active .nav-ico { background: var(--accent-soft); color: var(--accent); box-shadow: none; }
+
+/* Boutons : plus de lueur au survol. */
+.btn.primary, .btn.primary:hover:not(:disabled) { box-shadow: 0 1px 2px rgba(15, 23, 42, .12); }
+
+/* Techniques ATT&CK : étiquette neutre (plus de violet). */
+.mitre { background: var(--fill); color: var(--text); }
+
+/* Bandeau démo : aplat. */
+.demo-bar { background: var(--accent-soft); }
+
+/* Monogramme (produit sans logo officiel) : tuile neutre, pas de dégradé arc-en-ciel. */
+.mono-tile, .mono-tile[style] { background: var(--card-2) !important; color: var(--text-2) !important; box-shadow: inset 0 0 0 1px var(--border-strong); font-weight: 650; letter-spacing: 0; }
+.org-logo { background: #2563eb; }
+.ab-search { min-width: 0; }
+.ab-search > span:not(.kbd) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ab-search .kbd { flex: none; white-space: nowrap; }
+.nis2-chip .lbl { display: none; }
+@media (min-width: 1600px) { .nis2-chip .lbl { display: inline; } }

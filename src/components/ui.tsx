@@ -17,10 +17,9 @@ export function BrandIcon({ name, size = 40, plain = false, title }: { name: str
   const label = title ?? LABELS[name] ?? name.charAt(0).toUpperCase() + name.slice(1);
   if (name === 'sygnx') return <div className="brand-icon sygnx-tile" title={title ?? 'Sygnx'} style={{ width: size, height: size, borderRadius: Math.max(6, size * 0.24) }}><SygnxMark size={size * 0.62} /></div>;
   if (!l) {
-    // Pas de logo officiel disponible : monogramme sobre, couleur stable dérivée du nom.
-    let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
+    // Pas de logo officiel disponible : monogramme neutre (jamais de faux logo).
     const mono = label.replace(/[^A-Za-zÀ-ÿ0-9 ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?';
-    return <div className="brand-icon mono-tile" title={label} style={{ width: size, height: size, borderRadius: Math.max(6, size * 0.24), fontSize: size * 0.36, background: `linear-gradient(135deg, hsl(${h} 62% 52%), hsl(${(h + 40) % 360} 62% 40%))` }}>{mono}</div>;
+    return <div className="brand-icon mono-tile" title={label} style={{ width: size, height: size, borderRadius: Math.max(6, size * 0.24), fontSize: size * 0.34 }}>{mono}</div>;
   }
   if (l.raster) return (
     <div className="brand-icon" title={label} style={{ width: size, height: size, borderRadius: Math.max(6, size * 0.24), boxShadow: plain ? undefined : 'inset 0 0 0 1px rgba(15,30,60,.08)' }}>

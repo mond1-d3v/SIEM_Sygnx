@@ -47,7 +47,7 @@ export const useAccess = () => useStore(accessStore);
 
 /** Permission requise pour chaque page (les pages absentes sont accessibles à tous). */
 export const ROUTE_PERM: Record<string, string> = {
-  machines: 'infra.read', topology: 'infra.read', apis: 'infra.read', logs: 'security.read', incidents: 'security.read', dashboards: 'security.read',
+  machines: 'infra.read', topology: 'infra.read', apis: 'infra.read', logs: 'security.read', incidents: 'security.read', nis2: 'security.read', dashboards: 'security.read',
   posture: 'security.read', exposure: 'security.read', cves: 'security.read', resilience: 'security.read', scans: 'security.read',
   pentest: 'security.act', hardening: 'security.read', ad: 'identity.read', compliance: 'compliance.read', insurance: 'compliance.read',
   report: 'compliance.read', catalog: 'infra.manage', connectors: 'infra.manage', sources: 'infra.manage', services: 'infra.manage', settings: 'settings.manage',

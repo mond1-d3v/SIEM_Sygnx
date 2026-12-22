@@ -10,7 +10,7 @@ export function MachineAvatar({ m, size = 40, badge = true }: { m: Machine; size
     <div style={{ position: 'relative', width: size, height: size, flex: 'none' }} title={`${m.osLabel} · ${k.label}`}>
       <BrandIcon name={m.os} size={size} title={m.osLabel} />
       {badge && (
-        <div style={{ position: 'absolute', right: -4, bottom: -4, width: b, height: b, borderRadius: b * 0.32, display: 'grid', placeItems: 'center', background: k.color, color: '#fff', boxShadow: '0 0 0 2px var(--card)' }}>
+        <div style={{ position: 'absolute', right: -4, bottom: -4, width: b, height: b, borderRadius: b * 0.32, display: 'grid', placeItems: 'center', background: 'var(--text)', color: 'var(--bg-elev)', boxShadow: '0 0 0 2px var(--card)' }}>
           <k.Icon size={b * 0.6} strokeWidth={2.2} />
         </div>
       )}
