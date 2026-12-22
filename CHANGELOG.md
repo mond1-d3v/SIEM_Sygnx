@@ -2,6 +2,55 @@
 
 Numérotation `vX.Y.Z` : Z = mise à jour mineure, Y = mise à jour majeure, X = refonte complète.
 
+## v1.4.0 — 22/12/2026
+
+**Correctifs vérifiés jusqu'au verdict**
+- « J'ai corrigé : revérifier » ouvre une fenêtre qui suit la revérification réelle de l'agent jusqu'au verdict :
+  coche animée si le contrôle passe, croix animée sinon, avec la cause remontée par l'agent et les commandes à lancer.
+- « Déployer un agent » ouvre bien la fenêtre de déploiement depuis Agents & actifs.
+- Cartographie : changer le nom ou l'adresse IP d'une machine les change vraiment sur la machine (agents 1.3.0 et
+  plus, code de double authentification, retour automatique si la machine ne joint plus Sygnx).
+
+**Détection et données**
+- Règles Sigma : paquet SigmaHQ et import de règles ; export ECS (Elastic Common Schema).
+- Pays et réputation des adresses IP, consultés localement (bases téléchargées, aucune adresse envoyée).
+- Indicateur de couverture sur la vue d'ensemble : sept domaines mesurés sur les données reçues ces 7 derniers jours
+  (postes, vulnérabilités, authentifications, processus, réseau, cloud, exposition), chaque angle mort avec son action.
+- Assistant de démarrage : la première analyse suit le compte rendu de chaque agent (au lieu d'une attente fixe) ;
+  « première valeur en N min » chronométrée de la création du compte aux premiers constats.
+
+**Preuves et conformité**
+- Horodatage RFC 3161 des dossiers de preuves (DigiCert par défaut, autorité au choix, qualifiée eIDAS possible),
+  vérifiable dans le navigateur et par `scripts/verify-evidence.mjs`.
+- Scellement quotidien des journaux : empreinte chaînée de chaque jour, lots signés Ed25519, horodatés et chaînés ;
+  « Vérifier l'intégrité » distingue une altération d'une purge de rétention.
+- Pseudonymisation RGPD (désactivée par défaut) des comptes, e-mails et, en option, adresses IP après un délai ;
+  jamais en gel légal, sur un incident ouvert ou sur un jour au scellé non conforme ; levée tracée avec motif.
+- Archivage froid vers un stockage S3 compatible (OVHcloud, Scaleway, AWS, MinIO) : NDJSON ECS compressé, manifeste
+  d'empreintes ; tant qu'il est actif, la rétention ne supprime que ce qui est archivé.
+
+**Accès et intégrations**
+- SSO OpenID Connect (Entra ID, Google Workspace, Okta, Keycloak) avec PKCE, liaison au navigateur, rôles par
+  groupes ; enrôlement de la double authentification pour les comptes créés par SSO.
+- Clés API (lecture seule ou incidents) et description OpenAPI.
+- Réponse active encadrée : blocage d'une adresse IP par CrowdSec sur décision humaine, garde-fous (adresses
+  internes, la vôtre, celles des agents), plafond horaire, levée ciblée, tout tracé.
+- Vue prestataire « Organisations clientes » : une console par client, résumés agrégés par clé API en lecture seule.
+- Rapport hebdomadaire par e-mail et messagerie ; sauvegarde et restauration en un clic.
+
+**Publication**
+- Paquets .deb et .rpm de l'agent Linux (enrôlement à l'installation, mise à jour sans réenrôlement), image
+  multi-architecture sur ghcr.io avec SBOM et provenance SLSA, SBOM CycloneDX, tout signé avec cosign
+  (workflow `release.yml`, vérification décrite dans SECURITY.md).
+- Documents PDF et HTML remis en page ; logo Sygnx en art ASCII à l'écran de démarrage.
+
+**Corrections**
+- Un code de double authentification erroné ne déconnecte plus de la console.
+- Démarrage sur une base contenant des événements mais pas de compteurs horaires (mise à niveau) : le serveur
+  plantait, il reconstruit désormais les compteurs.
+- La démo ne montre plus de réglages « prévus » sans effet ; la liste des connexions sortantes de la page Confiance
+  est complète.
+
 ## v1.3.0 — 22/12/2026
 
 **Mode crise NIS2 (article 23)**

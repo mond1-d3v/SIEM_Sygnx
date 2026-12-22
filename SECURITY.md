@@ -58,6 +58,16 @@ Chaque point ci-dessous est dans le code ; ceux marqués ✓ sont aussi couverts
   TXT ou fichier `.well-known`), après une attestation d'autorisation enregistrée dans le journal.
 - Expressions régulières des règles personnalisées vérifiées contre le ReDoS.
 
+**Intégrité des journaux et données personnelles** ✓
+- Scellement quotidien : empreinte SHA-256 chaînée de chaque jour, lots signés Ed25519, horodatés RFC 3161 et
+  chaînés ; la vérification signale toute ligne modifiée ou supprimée hors purge de rétention.
+- Pseudonymisation RGPD par HMAC-SHA256 (clé propre à l'installation, chiffrée au repos) ; levée d'un pseudonyme
+  réservée aux administrateurs, avec motif obligatoire, limitée en nombre et tracée.
+- Archivage S3 signé en AWS Signature V4 (vérifiée contre les vecteurs officiels), secret chiffré au repos ; la
+  rétention ne purge jamais un événement non archivé.
+- Vue prestataire : clés des clients chiffrées, consoles clientes en HTTPS, aucune redirection suivie, réponses
+  limitées à 64 Ko et revalidées champ par champ.
+
 **Tests d'attaque de bout en bout** (`test/http.e2e.test.ts`, sur le vrai serveur, base jetable) ✓
 - Chacune des routes privées refuse une requête sans session (401) ; chaque route d'administration refuse un
   compte « utilisateur » (403), repérées automatiquement dans le code.
@@ -73,6 +83,8 @@ Chaque point ci-dessous est dans le code ; ceux marqués ✓ sont aussi couverts
 - Serveur sans aucune dépendance npm à l'exécution (Node et `node:sqlite` uniquement).
 - `.npmrc` : `ignore-scripts=true` et `save-exact=true` ; installation avec `npm ci`.
 - Intégration continue : audit des dépendances, tests, typecheck, lint, build, construction Docker et démarrage « healthy ».
+- Publications signées avec cosign (sans clé, identité du workflow, journal Rekor), SBOM CycloneDX et provenance SLSA
+  de l'image : voir « Vérifier une publication ».
 
 ## Vérifier une publication
 

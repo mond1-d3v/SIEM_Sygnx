@@ -5,7 +5,7 @@
 <p align="center">
 <a href="https://github.com/mond1-d3v/SIEM_Sygnx/actions/workflows/tests.yml"><img src="https://github.com/mond1-d3v/SIEM_Sygnx/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-FSL--1.1--ALv2-blue" alt="Licence FSL-1.1-ALv2"></a>
-<img src="https://img.shields.io/badge/version-1.3.0-informational" alt="Version 1.3.0">
+<img src="https://img.shields.io/badge/version-1.4.0-informational" alt="Version 1.4.0">
 <img src="https://img.shields.io/badge/node-%E2%89%A5%2022-339933" alt="Node 22 ou plus">
 </p>
 
@@ -14,7 +14,7 @@ détecte ce qui compte pour une PME (force brute, accès RDP depuis Internet, su
 antivirus désactivé…) et **explique chaque alerte en clair** : ce qui s'est passé, ce que ça change pour vous,
 quoi faire, la commande exacte et comment vérifier que c'est réglé. Vos journaux restent chez vous.
 
-> **Statut : 1.3.0, programme pilote.** Le cœur (collecte, détection, recherche, incidents, score, conformité)
+> **Statut : 1.4.0, programme pilote.** Le cœur (collecte, détection, recherche, incidents, score, conformité)
 > fonctionne et est testé ; les réglages qui ne font encore rien sont marqués « Prévu » dans la démo et absents
 > de l'espace réel. Sygnx n'a pas encore été audité par un tiers : voir [SECURITY.md](SECURITY.md).
 
