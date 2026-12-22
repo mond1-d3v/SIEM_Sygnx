@@ -22,6 +22,7 @@ const MAX_KEYS = 50;
 /** Routes ouvertes aux clés (méthode, motif, portée minimale). Tout le reste est refusé, quelle que soit la clé. */
 export const API_ROUTES: { method: 'GET' | 'POST'; path: string; scope: Scope; summary: string; tag: string; query?: string[] }[] = [
   { method: 'GET', path: '/api/version', scope: 'read', summary: 'Version du serveur', tag: 'Plateforme' },
+  { method: 'GET', path: '/api/summary', scope: 'read', summary: 'Résumé de l\'organisation (score, incidents, couverture, NIS2) : vue prestataire', tag: 'Plateforme' },
   { method: 'GET', path: '/api/console/snapshot', scope: 'read', summary: 'Vue d\'ensemble : agents, score, alertes récentes', tag: 'Plateforme' },
   { method: 'GET', path: '/api/events', scope: 'read', summary: 'Recherche d\'événements (langage de recherche Sygnx)', tag: 'Événements', query: ['q', 'from', 'to', 'limit', 'before'] },
   { method: 'GET', path: '/api/events/export', scope: 'read', summary: 'Export NDJSON au format ECS (Elastic Common Schema), 10 000 événements par défaut, 50 000 au plus', tag: 'Événements', query: ['q', 'from', 'to', 'limit'] },

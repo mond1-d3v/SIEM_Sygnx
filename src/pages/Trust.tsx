@@ -20,6 +20,12 @@ const OUTBOUND: { what: string; to: string; sent: string; when: string }[] = [
   { what: 'Scores CVSS (NVD, secours CVE.org)', to: 'services.nvd.nist.gov, raw.githubusercontent.com', sent: 'Des identifiants CVE publics', when: 'Au fil des CVE détectées' },
   { what: 'Nouvelle version de Sygnx', to: 'api.github.com', sent: 'Rien (lecture des versions publiées)', when: 'Tous les jours' },
   { what: 'Diagnostic d\'exposition et contrôle web', to: 'crt.sh, DNS publics, vos propres serveurs exposés', sent: 'Votre nom de domaine, une fois sa propriété prouvée', when: 'À votre demande' },
+  { what: 'Pays et réputation des adresses IP', to: 'download.db-ip.com, www.spamhaus.org, feodotracker.abuse.ch, rules.emergingthreats.net', sent: 'Rien (téléchargement ; les adresses sont consultées localement)', when: 'Chaque jour et chaque mois' },
+  { what: 'Horodatage RFC 3161', to: 'timestamp.digicert.com, ou l\'autorité choisie', sent: 'L\'empreinte SHA-256 d\'une signature, rien d\'autre', when: 'À chaque dossier de preuves et lot de scellés' },
+  { what: 'Authentification unique (option)', to: 'Votre annuaire (Entra ID, Google, Okta…)', sent: 'Le code d\'autorisation à échanger', when: 'À chaque connexion par SSO' },
+  { what: 'Réponse active (option)', to: 'Votre CrowdSec (API locale)', sent: 'L\'adresse IP à bloquer, la durée et le motif', when: 'Sur décision d\'un administrateur' },
+  { what: 'Archivage froid (option)', to: 'Votre stockage S3', sent: 'Les événements des jours terminés (compressés)', when: 'Toutes les heures' },
+  { what: 'Vue prestataire (option)', to: 'Les consoles de vos clients', sent: 'Leur clé API en lecture seule, pour lire leur résumé', when: 'Toutes les 5 minutes' },
   { what: 'Trivy et sa base (option)', to: 'github.com, ghcr.io', sent: 'Rien', when: 'Si vous installez Trivy, à votre demande' },
   { what: 'Notifications et connecteurs', to: 'Uniquement ceux que vous configurez', sent: 'Les alertes ou requêtes que vous avez choisies', when: 'Selon votre configuration' },
 ];

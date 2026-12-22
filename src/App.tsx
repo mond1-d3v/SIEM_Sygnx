@@ -55,6 +55,7 @@ const PAGES = {
   Report: () => import('./pages/Report'),
   Trust: () => import('./pages/Trust'),
   Services: () => import('./pages/Services'),
+  Msp: () => import('./pages/Msp'),
   LogSources: () => import('./pages/LogSources'),
   Incidents: () => import('./pages/Incidents'),
   Nis2: () => import('./pages/Nis2'),
@@ -74,6 +75,7 @@ const Catalog = lazy(PAGES.Catalog);
 const Connectors = lazy(PAGES.Connectors);
 const AuditPage = lazy(PAGES.AuditPage);
 const Services = lazy(PAGES.Services);
+const Msp = lazy(PAGES.Msp);
 const LogSources = lazy(PAGES.LogSources);
 const SettingsPage = lazy(PAGES.SettingsPage);
 const Exposure = lazy(PAGES.Exposure);
@@ -120,6 +122,7 @@ const allGroups: { name: string; items: Route[] }[] = [
     { id: 'connectors', label: 'Connecteurs', icon: Plug, el: Connectors },
     { id: 'catalog', label: 'Catalogue', icon: Store, el: Catalog, demo: true },
     { id: 'services', label: 'Services & mises à jour', icon: PackageCheck, el: Services },
+    { id: 'msp', label: 'Organisations clientes', icon: Building2, el: Msp },
     { id: 'audit', label: 'Accès & traçabilité', icon: UserCheck, el: AuditPage },
     { id: 'settings', label: 'Paramètres', icon: Settings, el: SettingsPage },
     { id: 'trust', label: 'Programme pilote', icon: BadgeCheck, el: Trust },
@@ -291,6 +294,7 @@ export default function App() {
                     </button>
                   ))}
                 </div>
+                <div style={{ padding: '0 6px 6px' }}><button className="menu-item" onClick={() => { setPop(''); location.hash = 'msp'; }}><Building2 size={15} />Vue prestataire : organisations clientes</button></div>
               </div>
             )}
           </div>

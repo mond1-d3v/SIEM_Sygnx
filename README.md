@@ -161,6 +161,15 @@ groupes autorisés obligatoires) et le rôle administrateur suivre un groupe de 
 restent l'accès de secours. Les actions sensibles se confirment toujours par un code TOTP Sygnx, que chaque
 compte SSO active une fois.
 
+### Prestataires (multi-organisation)
+
+Chaque client garde sa propre console Sygnx : données, comptes et clés séparés. Aucun défaut de cloisonnement
+logiciel ne peut donc exposer un client à un autre. La page « Organisations clientes » agrège leurs résumés (score,
+incidents ouverts, couverture, agents, prochaine échéance NIS2), lus toutes les 5 minutes avec une clé API en
+lecture seule créée chez le client (`GET /api/summary`). Aucun événement ni nom de compte ne quitte la console du
+client. Les consoles clientes doivent être en HTTPS ; la clé est chiffrée au repos ; l'ajout et le retrait demandent le
+code de double authentification et sont tracés.
+
 ### Couverture
 
 La vue d'ensemble affiche ce que Sygnx voit réellement : sept domaines pondérés (postes et serveurs,
@@ -225,6 +234,7 @@ Le serveur ne contacte que :
 | `timestamp.digicert.com` (ou l'autorité choisie) | Horodatage RFC 3161 des dossiers de preuves (`SYGNX_TSA=0` pour couper) | L'empreinte SHA-256 de la signature, rien d'autre |
 | Votre annuaire (Entra ID, Google, Okta…) | Authentification unique, si vous l'activez | Le code d'autorisation à échanger (le navigateur fait le reste) |
 | Votre CrowdSec (API locale) | Réponse active, si vous l'activez | L'adresse IP à bloquer, la durée et le motif |
+| Consoles de vos clients | Vue prestataire, si vous ajoutez des clients | La clé API du client (lecture seule), pour lire son résumé |
 | Votre stockage S3 | Archivage froid, si vous l'activez | Les événements archivés (compressés) |
 | `crt.sh`, DNS | Diagnostic d'exposition d'un domaine vérifié | Le nom de domaine |
 | Vos services | Connecteurs et notifications que vous configurez | Ce que vous choisissez d'envoyer |
@@ -292,7 +302,7 @@ deploy/              nginx.conf, sygnx.service
 - [x] Réponse active encadrée : blocage d'IP par CrowdSec sur décision humaine, garde-fous et levée
 - [x] Archivage froid S3 compatible (signature V4, manifeste d'empreintes, rétention protégée)
 - [x] Scellement quotidien des journaux (signé, horodaté, chaîné) et pseudonymisation RGPD
-- [ ] Multi-organisation pour les prestataires
+- [x] Multi-organisation pour les prestataires (une console par client, vue prestataire agrégée par clé API en lecture seule)
 - [ ] Audit de sécurité indépendant
 
 ## Programme pilote
