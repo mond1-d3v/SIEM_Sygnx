@@ -124,7 +124,7 @@ export default function SettingsPage() {
               {sec.extra === 'users' && (isDemo() ? <UsersRoles vals={vals} set={set} saved={saved} /> : <UsersReal />)}
               {sec.extra === 'api' && <ApiKeys />}
               {sec.extra === 'backup' && <BackupSettings />}
-              {!serverSec(sec.id) && sec.groups.map(g => ({ ...g, fields: isDemo() ? g.fields : g.fields.filter(f => !f.planned) })).filter(g => g.fields.length).map(g => (
+              {!serverSec(sec.id) && sec.groups.filter(g => g.fields.length).map(g => (
                 <Card key={g.title} className="set-group">
                   <div className="gh"><b>{g.title}</b>{g.desc && <div>{g.desc}</div>}</div>
                   {g.fields.map(f => <Row key={f.k} f={f} v={vals[f.k]} dirty={!same(vals[f.k], saved[f.k])} onChange={v => set(f.k, v)} />)}
@@ -153,12 +153,6 @@ export default function SettingsPage() {
 
 /* ------------------------------------------------------------------ Ligne de réglage */
 function Row({ f, v, dirty, onChange, crumb, onCrumb }: { f: Field; v: V; dirty: boolean; onChange: (v: V) => void; crumb?: string; onCrumb?: () => void }) {
-  if (f.planned) return (
-    <div className="set-row" style={{ opacity: .55 }} title="Fonctionnalité prévue, pas encore disponible : ce réglage n'a aucun effet.">
-      <div><div className="lb">{f.label}<span className="badge info"><Clock3 size={10} />Prévu</span>{crumb && <span className="badge outline">{crumb}</span>}</div>{f.desc && <div className="ds">{f.desc}</div>}</div>
-      <div className="ctl"><span className="faint" style={{ fontSize: 12 }}>Non disponible</span></div>
-    </div>
-  );
   const dis = !!f.locked;
   let ctl: ReactNode = null;
   if (f.type === 'toggle') ctl = dis ? <span className="row" style={{ gap: 8, opacity: .7 }} title={f.locked}><Lock size={13} className="faint" /><Toggle on={!!v} onChange={() => toast(f.locked!, 'info')} /></span> : <Toggle on={!!v} onChange={onChange} />;
