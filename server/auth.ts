@@ -32,7 +32,7 @@ export function sessionOf(c: Ctx): Session | null {
   return { sid, csrf: row.csrf, user: { id: row.id, login: row.login, name: row.name, role: row.role } };
 }
 
-function openSession(c: Ctx, user: User): Session {
+export function openSession(c: Ctx, user: User): Session {
   const raw = token(32), sid = sha256(raw), csrf = token(24), now = Date.now();
   // Nouvelle session à chaque connexion (contre la fixation) ; au plus 10 sessions actives par compte.
   db.prepare('INSERT INTO sessions (id, user_id, csrf, created_at, last_seen, ip, ua) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -140,13 +140,45 @@ const tickets = new Map<string, { userId: number; expires: number; tries: number
 const LOCK_AFTER = 5, LOCK_MS = 15 * 60_000;
 const fails = new Map<string, { n: number; until: number }>();
 
+const enrolments = new Map<number, { secret: string; expires: number }>();
+/** Bouton d'authentification unique de la page de connexion (réglage lu directement : pas d'import circulaire avec oidc.ts). */
+const ssoLabel = (): { label: string } | null => {
+  try { const c = JSON.parse(getSetting('sso.oidc') ?? 'null') as { issuer?: string; clientId?: string; label?: string } | null; return c?.issuer && c.clientId ? { label: String(c.label ?? 'SSO') } : null; } catch { return null; }
+};
 const publicUser = (u: User) => ({ login: u.login, name: u.name, role: u.role });
 
 export function registerAuthRoutes() {
   route('GET', '/api/auth/state', c => {
     const s = sessionOf(c);
     const setup = (db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n === 0;
-    return { setupRequired: setup, bootstrap: setup && !!bootstrapCode, user: s ? publicUser(s.user) : null, csrf: s?.csrf ?? null, org: getSetting('org.name') ?? '', idleMinutes: config.idleMinutes };
+    const totp = s ? Boolean((db.prepare('SELECT totp FROM users WHERE id = ?').get(s.user.id) as { totp: string | null } | undefined)?.totp) : undefined;
+    return { setupRequired: setup, bootstrap: setup && !!bootstrapCode, user: s ? { ...publicUser(s.user), totp } : null, csrf: s?.csrf ?? null, org: getSetting('org.name') ?? '', idleMinutes: config.idleMinutes, sso: ssoLabel() };
+  });
+
+  // Compte ouvert par l'authentification unique, sans code TOTP Sygnx : enrôlement (exigé pour les actions sensibles).
+  route('POST', '/api/auth/totp/begin', c => {
+    const s = requireUser(c);
+    if (s.api) throw new HttpError(403, 'droits_insuffisants');
+    const u = db.prepare('SELECT totp FROM users WHERE id = ?').get(s.user.id) as { totp: string | null };
+    if (u.totp) throw new HttpError(409, 'totp_deja_actif');
+    const secret = newTotpSecret();
+    enrolments.set(s.user.id, { secret, expires: Date.now() + 10 * 60_000 });
+    return { secret, uri: otpauthUri(secret, s.user.login) };
+  });
+  route('POST', '/api/auth/totp/finish', async c => {
+    const s = requireUser(c);
+    if (s.api) throw new HttpError(403, 'droits_insuffisants');
+    const b = await readJson(c, 1024);
+    if (!under(`totp-enrol:${s.user.id}`, 5, 5 * 60_000)) throw new HttpError(429, 'trop_de_tentatives');
+    const e = enrolments.get(s.user.id);
+    if (!e || e.expires < Date.now()) throw new HttpError(400, 'ticket_expire');
+    const step = verifyTotp(e.secret, String(b.otp ?? ''), 0);
+    if (step === null) { allow(`totp-enrol:${s.user.id}`, 5, 5 * 60_000); throw new HttpError(400, 'code_totp_invalide'); }
+    const r = db.prepare('UPDATE users SET totp = ?, totp_last = ? WHERE id = ? AND totp IS NULL').run(seal(e.secret), step, s.user.id);
+    enrolments.delete(s.user.id);
+    if (!r.changes) throw new HttpError(409, 'totp_deja_actif');
+    audit({ login: s.user.login, ip: c.ip, category: 'auth', action: 'Double authentification Sygnx (TOTP) activée', result: 'success' });
+    return { ok: true };
   });
 
   route('POST', '/api/auth/login', async c => {
@@ -295,6 +327,7 @@ export function registerAuthRoutes() {
 setInterval(() => {
   const now = Date.now();
   for (const [k, t] of tickets) if (t.expires < now) tickets.delete(k);
+  for (const [k, e] of enrolments) if (e.expires < now) enrolments.delete(k);
   invites.purge(now);
   db.prepare('DELETE FROM sessions WHERE last_seen < ?').run(now - config.idleMinutes * 60_000);
 }, 60_000).unref();

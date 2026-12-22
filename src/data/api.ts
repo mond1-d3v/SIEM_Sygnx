@@ -27,6 +27,9 @@ const MESSAGES: Record<string, string> = {
   trop_de_regles: 'Au plus 200 règles par import.',
   import_en_cours: 'Un import est déjà en cours.',
   requete_invalide: 'Requête de recherche invalide.',
+  annuaire_injoignable: 'Annuaire injoignable ou mal configuré.',
+  mfa_requise: 'Cette action se confirme par un code TOTP Sygnx : activez-le dans la fenêtre qui s\'ouvre.',
+  totp_deja_actif: 'La double authentification est déjà active.',
   tsa_injoignable: 'L\'autorité d\'horodatage n\'a pas répondu un jeton valide.',
   aucun_canal_rapport: 'Aucun canal actif n\'est abonné au rapport hebdomadaire.',
   operation_en_cours: 'Une sauvegarde ou une restauration est déjà en cours.',
@@ -113,7 +116,9 @@ export async function api<T>(path: string, opts: { method?: 'GET' | 'POST'; body
   if ((r.headers.get('content-type') ?? '').includes('application/json')) { try { data = await r.json(); } catch { data = null; } }
   if (!r.ok) {
     const d = (data ?? {}) as { error?: string; message?: string };
-    if (r.status === 401 && path !== '/api/auth/login' && path !== '/api/auth/mfa') window.dispatchEvent(new CustomEvent('sygnx:unauth'));
+    // Seule une session absente ou expirée déconnecte (un code TOTP faux, aussi en 401, ne doit pas fermer la session).
+    if (r.status === 401 && d.error === 'non_authentifie') window.dispatchEvent(new CustomEvent('sygnx:unauth'));
+    if (r.status === 403 && d.error === 'mfa_requise') window.dispatchEvent(new CustomEvent('sygnx:mfa-required'));
     throw new ApiError(r.status, d.error ?? (r.status === 404 ? 'introuvable' : 'erreur'), d.message);
   }
   return data as T;

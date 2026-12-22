@@ -82,6 +82,7 @@ Chaque point ci-dessous est dans le code ; ceux marqués ✓ sont aussi couverts
 | Un attaquant usurpe le serveur pendant l'installation | HTTPS, certificat vérifié par `curl` et PowerShell ; commande « vérifiée » qui compare l'empreinte SHA-256 du script avant de l'exécuter | Paquets signés (.deb, .rpm, .msi) |
 | Un attaquant vole le secret d'un agent | Il peut seulement envoyer de faux événements pour cette machine ; révocation en un clic | Rotation automatique du secret |
 | L'agent envoie des données sensibles | Lignes de commande Windows filtrées sur la machine ; aucun contenu de fichier | Liste de champs envoyés documentée par source |
+| Un attaquant forge ou rejoue une connexion SSO | PKCE S256, state à usage unique lié au navigateur par cookie, nonce, signature du jeton vérifiée (RS/PS/ES, jamais `none` ni HS), émetteur exact (multi-locataire refusé), audience et azp, dates ; liaison par (émetteur, sub) ; identifiant sans domaine jamais lié | — |
 | Un administrateur malveillant efface ses traces | Journal d'audit chaîné non modifiable par l'application | Export horodaté vers un stockage externe |
 
 ## Limites connues
@@ -90,7 +91,9 @@ Chaque point ci-dessous est dans le code ; ceux marqués ✓ sont aussi couverts
 - La clé de chiffrement des secrets est stockée dans le dossier de données : protégez ce dossier et ses sauvegardes
   comme le serveur lui-même.
 - Les publications ne sont pas encore signées (cosign) et ne fournissent pas de SBOM.
-- Pas de SSO : comptes locaux avec MFA uniquement.
+- SSO OpenID Connect : la confiance repose sur l'annuaire configuré ; un compte SSO sans MFA côté annuaire n'est
+  protégé que par son mot de passe d'annuaire (activez « Exiger la MFA de l'annuaire » ou l'accès conditionnel).
+  SAML n'est pas pris en charge.
 
 ## Avant de mettre Sygnx en production
 

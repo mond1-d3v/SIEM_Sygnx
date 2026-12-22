@@ -44,7 +44,7 @@ async function req(path: string, o: { method?: string; body?: unknown; raw?: str
 
 before(async () => {
   srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
-    cwd: ROOT, env: { ...process.env, SYGNX_PORT: String(port), SYGNX_DATA: dir, SYGNX_HOST: '127.0.0.1', SYGNX_ADMIN_LOGIN: '', SYGNX_GEOIP: '0', SYGNX_TSA: '0', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: ROOT, env: { ...process.env, SYGNX_PORT: String(port), SYGNX_DATA: dir, SYGNX_HOST: '127.0.0.1', SYGNX_ADMIN_LOGIN: '', SYGNX_GEOIP: '0', SYGNX_TSA: '0', SYGNX_OIDC_ALLOW_HTTP: '1', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
   await new Promise<void>((ok, ko) => {
@@ -61,7 +61,7 @@ before(async () => {
 after(() => { srv?.kill(); setTimeout(() => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows */ } }, 500); });
 
 // ---------------------------------------------------------------- Sans compte
-const PUBLIC = /^\/api\/(auth\/(state|login|mfa|logout|activate\/begin|activate\/finish)|agent\/|ingest\/elastic|hooks\/)/;
+const PUBLIC = /^\/api\/(auth\/(state|login|mfa|logout|activate\/begin|activate\/finish|oidc\/start|oidc\/callback)|agent\/|ingest\/elastic|hooks\/)/;
 const routes = () => {
   const out: [string, string][] = [];
   const walk = (d: string) => { for (const f of readdirSync(d, { withFileTypes: true })) { const p = join(d, f.name); if (f.isDirectory()) walk(p); else if (p.endsWith('.ts')) for (const m of readFileSync(p, 'utf8').matchAll(/route\('(GET|POST)', '([^']+)'/g)) out.push([m[1], m[2]]); } };
@@ -643,7 +643,7 @@ test('sauvegarde chiffrée téléchargée une fois, restauration vérifiée puis
 
   // Redémarrage (rôle de Docker / systemd) : la restauration est appliquée avant l'ouverture de la base.
   srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
-    cwd: ROOT, env: { ...process.env, SYGNX_PORT: String(port), SYGNX_DATA: dir, SYGNX_HOST: '127.0.0.1', SYGNX_ADMIN_LOGIN: '', SYGNX_GEOIP: '0', SYGNX_TSA: '0', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: ROOT, env: { ...process.env, SYGNX_PORT: String(port), SYGNX_DATA: dir, SYGNX_HOST: '127.0.0.1', SYGNX_ADMIN_LOGIN: '', SYGNX_GEOIP: '0', SYGNX_TSA: '0', SYGNX_OIDC_ALLOW_HTTP: '1', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   for (let i = 0; i < 100; i++) { try { if ((await fetch(base + '/healthz')).ok) break; } catch { /* pas encore prêt */ } await new Promise(r => setTimeout(r, 200)); }
   const access = await req('/api/access/users');

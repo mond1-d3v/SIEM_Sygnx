@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CREDITS, copyright } from '../lib/credits';
-import { ShieldCheck, Lock, ArrowRight, Smartphone, PlayCircle, Globe, BadgeCheck, KeyRound, ServerCrash, Copy } from 'lucide-react';
+import { ShieldCheck, Lock, ArrowRight, Smartphone, PlayCircle, Globe, BadgeCheck, KeyRound, ServerCrash, Copy, Building2 } from 'lucide-react';
 import { SygnxLogo, BrandIcon } from '../components/ui';
 import QrCode from '../components/QrCode';
 import { api, errorText, setCsrf } from '../data/api';
@@ -16,12 +16,25 @@ interface Invite { login: string | null; name: string | null; role: string; secr
  * activation du premier compte administrateur ou d'une invitation. Les échecs sont journalisés par le serveur.
  * La démo, elle, s'ouvre sans compte et n'envoie rien.
  */
+const SSO_ERR: Record<string, string> = {
+  sso_expire: 'Connexion par l\'annuaire expirée ou ouverte dans un autre navigateur : recommencez depuis cette page.',
+  sso_refuse: 'L\'annuaire a refusé la connexion.',
+  sso_invalide: 'Réponse de l\'annuaire invalide : la connexion a été refusée par sécurité (détail dans la traçabilité).',
+  sso_compte: 'Votre compte d\'annuaire n\'est pas autorisé dans Sygnx : contactez votre administrateur.',
+  sso_inactif: 'L\'authentification unique n\'est pas activée.',
+  annuaire_injoignable: 'Annuaire injoignable : réessayez dans un instant.',
+  trop_de_tentatives: 'Trop de tentatives : patientez une minute.',
+};
+
 export default function Login({ onLogin, onDemo, serverDown }: { onLogin: (user: string, method: string) => void; onDemo: (target: 'overview' | 'exposure') => void; serverDown?: boolean }) {
   const [step, setStep] = useState<Step>('id');
   const [user, setUser] = useState('');
   const [otp, setOtp] = useState('');
   const [pwd, setPwd] = useState('');
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState(() => {
+    const m = /^#sso-err=([a-z_]{2,40})$/.exec(location.hash);
+    return m ? SSO_ERR[m[1]] ?? 'Connexion par l\'annuaire refusée.' : '';
+  });
   const [busy, setBusy] = useState(false);
   const [ticket, setTicket] = useState('');
   const [setupRequired, setSetupRequired] = useState(false);
@@ -31,11 +44,14 @@ export default function Login({ onLogin, onDemo, serverDown }: { onLogin: (user:
   const [orgName, setOrgName] = useState('');
   const [pwd2, setPwd2] = useState('');
   const [bootstrap, setBootstrap] = useState(false);
+  const [sso, setSso] = useState<{ label: string } | null>(null);
 
   useEffect(() => {
     if (serverDown) return;
-    api<{ setupRequired: boolean; bootstrap?: boolean }>('/api/auth/state').then(s => { setSetupRequired(s.setupRequired); setBootstrap(!!s.bootstrap); if (s.setupRequired && !s.bootstrap) setStep('code'); }).catch(() => { /* signalé par serverDown */ });
+    api<{ setupRequired: boolean; bootstrap?: boolean; sso?: { label: string } | null }>('/api/auth/state').then(s => { setSetupRequired(s.setupRequired); setBootstrap(!!s.bootstrap); setSso(s.sso ?? null); if (s.setupRequired && !s.bootstrap) setStep('code'); }).catch(() => { /* signalé par serverDown */ });
   }, [serverDown]);
+  // Retour de l'annuaire en échec : motif affiché, puis adresse nettoyée.
+  useEffect(() => { if (location.hash.startsWith('#sso-err=')) history.replaceState(null, '', location.pathname + location.search); }, []);
 
   const done = (u: AuthUser, csrf: string, method: string) => { setCsrf(csrf); setPwd(''); setPwd2(''); setOtp(''); onLogin(u.login, method); };
   const fail = (e: unknown) => { setErr(errorText(e)); setBusy(false); };
@@ -119,6 +135,10 @@ export default function Login({ onLogin, onDemo, serverDown }: { onLogin: (user:
               {errBox}
               <button type="submit" className="btn primary" disabled={busy || serverDown} style={wide}><Lock size={15} />{busy ? 'Vérification…' : 'Se connecter'}</button>
             </form>
+            {sso && <>
+              <div className="row" style={{ gap: 10, margin: '14px 0 4px', color: 'var(--faint)', fontSize: 12 }}><span style={{ flex: 1, height: 1, background: 'var(--border)' }} />ou<span style={{ flex: 1, height: 1, background: 'var(--border)' }} /></div>
+              <a className="btn" style={{ ...wide, marginTop: 6 }} href="/api/auth/oidc/start"><Building2 size={15} />Se connecter avec {sso.label}</a>
+            </>}
             <button type="button" className="btn ghost" style={{ ...wide, marginTop: 10 }} disabled={serverDown} onClick={() => { setErr(''); setStep('code'); }}><KeyRound size={15} />J'ai un code d'activation</button>
             <p className="faint" style={{ fontSize: 12, textAlign: 'center', marginTop: 16 }}>Mot de passe et code à usage unique obligatoires. Toute connexion est tracée.</p>
           </>}

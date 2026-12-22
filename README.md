@@ -147,6 +147,16 @@ Paramètres › Règles & alertes › Règles Sigma : « Paquet SigmaHQ » tél�
 essai sur les derniers événements. Les règles dont la source de journaux n'est pas collectée sont refusées avec
 la raison. Couverture complète côté Windows avec Winlogbeat + Sysmon ; l'agent Sygnx couvre le journal Sécurité.
 
+### Authentification unique (SSO)
+
+Paramètres › Utilisateurs & rôles › Authentification unique : OpenID Connect avec Microsoft Entra ID, Google
+Workspace, Okta ou Keycloak. Déclarez l'URI de redirection affichée dans l'annuaire, puis collez l'émetteur
+(Entra : `https://login.microsoftonline.com/<id-du-locataire>/v2.0`, jamais `common`), l'ID et le secret.
+Sygnx contacte l'annuaire avant d'enregistrer. Les comptes peuvent être créés à la première connexion (domaines ou
+groupes autorisés obligatoires) et le rôle administrateur suivre un groupe de l'annuaire. Les comptes locaux
+restent l'accès de secours. Les actions sensibles se confirment toujours par un code TOTP Sygnx, que chaque
+compte SSO active une fois.
+
 ## Ce que l'agent peut et ne peut pas faire
 
 L'agent **lit** : inventaire, métriques, ports en écoute, contrôles de configuration, mises à jour en attente,
@@ -170,6 +180,7 @@ Le serveur ne contacte que :
 | `download.db-ip.com`, `www.spamhaus.org`, `feodotracker.abuse.ch`, `rules.emergingthreats.net` | Pays (DB-IP Lite, CC BY 4.0) et listes d'adresses malveillantes, chaque mois et chaque jour (`SYGNX_GEOIP=0` pour couper) | Rien (téléchargement ; les adresses sont consultées localement) |
 | `github.com`, `ghcr.io` | Trivy et sa base, règles SigmaHQ, seulement à votre demande | Rien |
 | `timestamp.digicert.com` (ou l'autorité choisie) | Horodatage RFC 3161 des dossiers de preuves (`SYGNX_TSA=0` pour couper) | L'empreinte SHA-256 de la signature, rien d'autre |
+| Votre annuaire (Entra ID, Google, Okta…) | Authentification unique, si vous l'activez | Le code d'autorisation à échanger (le navigateur fait le reste) |
 | `crt.sh`, DNS | Diagnostic d'exposition d'un domaine vérifié | Le nom de domaine |
 | Vos services | Connecteurs et notifications que vous configurez | Ce que vous choisissez d'envoyer |
 
@@ -231,7 +242,7 @@ deploy/              nginx.conf, sygnx.service
 - [x] Règles Sigma (SigmaHQ et import), export ECS
 - [x] Rapport hebdomadaire par e-mail et messagerie
 - [x] Horodatage RFC 3161 des dossiers de preuves (autorité au choix, qualifiée eIDAS possible)
-- [ ] SSO OIDC (Microsoft Entra ID d'abord)
+- [x] SSO OpenID Connect (Entra ID, Google Workspace, Okta, Keycloak) avec PKCE
 - [ ] Multi-organisation pour les prestataires
 - [ ] Audit de sécurité indépendant
 

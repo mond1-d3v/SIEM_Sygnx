@@ -45,7 +45,6 @@ const ALL_SECTIONS: { grp: string; items: Section[] }[] = [
       { title: 'Authentification', fields: [
         { k: 'mfa', label: 'MFA obligatoire pour tous les comptes', type: 'toggle', def: true, rec: 'ANSSI' },
         { k: 'mfaMethods', label: 'Méthodes acceptées', type: 'select', opts: ['TOTP et clé FIDO2 / passkey', 'TOTP uniquement', 'FIDO2 / passkey uniquement'], def: 'TOTP et clé FIDO2 / passkey', planned: true },
-        { k: 'sso', label: 'Fournisseur SSO', desc: 'Les comptes sont créés et désactivés depuis l’annuaire', type: 'select', opts: ['Microsoft Entra ID (SAML)', 'Okta (OIDC)', 'Google Workspace (OIDC)', 'Désactivé'], def: 'Microsoft Entra ID (SAML)', planned: true },
         { k: 'local', label: 'Autoriser les comptes locaux', desc: 'À garder pour un compte de secours (« bris de glace »)', type: 'toggle', def: true },
       ] },
       { title: 'Mots de passe', fields: [
@@ -249,7 +248,6 @@ export const ALL = SECTIONS.flatMap(g => g.items);
 
 /** Feuille de route : fonctionnalités annoncées comme prévues, jamais présentées comme disponibles. */
 export const ROADMAP: { t: string; d: string }[] = [
-  { t: 'Authentification unique (SSO)', d: 'OpenID Connect avec Microsoft Entra ID en priorité, puis SAML.' },
   { t: 'Réponse active encadrée', d: "Blocage d'IP via un bouncer CrowdSec, depuis une liste blanche d'actions, avec validation humaine et trace." },
   { t: 'Archivage froid', d: 'Export compressé des événements anciens vers un stockage S3 compatible.' },
   { t: 'Pseudonymisation RGPD et scellement des journaux', d: 'Masquage des données personnelles après un délai, horodatage qualifié des journaux.' },

@@ -30,6 +30,7 @@ import { Nis2Chip } from './components/Nis2Chip';
 import { InstallModal } from './components/InstallModal';
 // Modules des pages : chargés à la demande, puis préchargés en arrière-plan une fois la console affichée,
 // pour que chaque navigation soit instantanée.
+const TotpEnrol = lazy(() => import('./components/settings/SsoSettings').then(m => ({ default: m.TotpEnrol })));
 const PAGES = {
   Dashboard: () => import('./pages/Dashboard'),
   Machines: () => import('./pages/Machines'),
@@ -142,6 +143,7 @@ export default function App() {
   const [range, setRange] = useState<RangeId>('24h');
   const [pop, setPop] = useState<'' | 'time' | 'notif' | 'user' | 'org'>('');
   const [cmdk, setCmdk] = useState(false);
+  const [enrol, setEnrol] = useState(false);
   const [updated, setUpdated] = useState(() => new Date());
   const demo = isDemo();
   const me = demo ? { login: 'visiteur-demo', name: 'Visiteur' } : serverMe ?? remote.me ?? { login: getSession()?.user ?? '', name: getSession()?.user ?? '' };
@@ -187,10 +189,15 @@ export default function App() {
   // Espace réel : état de la session serveur au chargement.
   useEffect(() => {
     if (demo) return;
-    api<{ user: { login: string; name: string } | null; csrf: string | null }>('/api/auth/state')
+    api<{ user: { login: string; name: string; totp?: boolean } | null; csrf: string | null }>('/api/auth/state')
       .then(st => {
         setServer('up'); setCsrf(st.csrf);
-        if (st.user) setServerMe(st.user);
+        // Retour de l'annuaire (SSO) : la session serveur est ouverte, on ouvre la session de la console.
+        if (st.user && location.hash === '#sso-ok') {
+          history.replaceState(null, '', location.pathname + location.search);
+          if (!getSession()) { startSession(st.user.login); record({ category: 'auth', action: 'Connexion réussie (authentification unique)' }); setAuthed(true); }
+        }
+        if (st.user) { setServerMe(st.user); if (st.user.totp === false && !readRaw('sygnx-totp-later', 'session')) setEnrol(true); }
         else if (getSession()) { endSession('expired', false); setAuthed(false); }
       })
       .catch(() => { setServer('down'); if (getSession()) { endSession('expired', false); setAuthed(false); } });
@@ -200,8 +207,9 @@ export default function App() {
     if (demo || !authed || server !== 'up') return;
     startRemote();
     const unauth = () => { endSession('expired', false); setAuthed(false); setServerMe(null); setTimeout(() => toast('Session expirée : reconnectez-vous.', 'info'), 50); };
-    window.addEventListener('sygnx:unauth', unauth);
-    return () => { stopRemote(); window.removeEventListener('sygnx:unauth', unauth); };
+    const mfa = () => setEnrol(true);
+    window.addEventListener('sygnx:unauth', unauth); window.addEventListener('sygnx:mfa-required', mfa);
+    return () => { stopRemote(); window.removeEventListener('sygnx:unauth', unauth); window.removeEventListener('sygnx:mfa-required', mfa); };
   }, [demo, authed, server]);
   // Préchargement des pages pendant les temps morts du navigateur, une fois connecté.
   useEffect(() => {
@@ -371,6 +379,7 @@ export default function App() {
         </div>
         {cmdk && <CommandPalette onClose={() => setCmdk(false)} />}
         {demo && tour !== null && <Tour step={tour} onStep={goTour} onEnd={() => goTour(null)} />}
+        {enrol && !demo && <Suspense fallback={null}><TotpEnrol onClose={() => { writeRaw('sygnx-totp-later', '1', 'session'); setEnrol(false); }} onDone={() => setEnrol(false)} /></Suspense>}
         <Toaster />
       </div>
     </RangeCtx.Provider>

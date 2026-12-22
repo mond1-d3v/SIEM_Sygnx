@@ -19,6 +19,7 @@ import { ComplianceSettings } from '../components/settings/ComplianceSettings';
 import { PlatformSection } from '../components/settings/PlatformSettings';
 import { ApiKeys } from '../components/settings/ApiKeys';
 import { BackupSettings } from '../components/settings/BackupSettings';
+import { SsoSettings } from '../components/settings/SsoSettings';
 
 /** Espace réel : ces onglets sont servis par le serveur (réglages réellement appliqués). */
 const SERVER_SECS = ['rules', 'retention', 'scans', 'pentest'] as const;
@@ -246,13 +247,16 @@ function UsersRoles({ vals, set, saved }: { vals: Record<string, V>; set: (k: st
 
 function UsersReal() {
   return (
+    <>
     <Card className="set-group">
       <div className="gh"><b>Comptes et rôles</b><div>La gestion des comptes (invitation, rôle, désactivation, réinitialisation, sessions, revue des accès) se fait dans Accès &amp; traçabilité, où chaque action est tracée.</div></div>
       <div className="set-row" style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }}>
-        <div><div className="lb">Deux rôles</div><div className="ds">Administrateur : gestion complète (comptes, sources, canaux, réglages). Utilisateur : consultation et actions courantes ; ne voit que sa propre traçabilité. Double authentification (TOTP) obligatoire pour tous.</div></div>
+        <div><div className="lb">Deux rôles</div><div className="ds">Administrateur : gestion complète (comptes, sources, canaux, réglages). Utilisateur : consultation et actions courantes ; ne voit que sa propre traçabilité. Double authentification obligatoire pour tous (TOTP Sygnx, ou MFA de l'annuaire pour les comptes SSO, qui activent un TOTP Sygnx pour les actions sensibles).</div></div>
         <div className="ctl"><button className="btn primary" onClick={() => { location.hash = 'audit'; }}><Users size={14} />Gérer les comptes</button></div>
       </div>
     </Card>
+    {currentUser()?.role === 'admin' && <SsoSettings />}
+    </>
   );
 }
 
