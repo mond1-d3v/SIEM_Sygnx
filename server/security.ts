@@ -102,6 +102,8 @@ function masterKey(): Buffer {
   return Buffer.from(readFileSync(f, 'utf8').trim(), 'base64');
 }
 let KEY: Buffer | null = null;
+/** Clé maîtresse en cours (pour la sauvegarde complète : sans elle, les secrets scellés d'une base restaurée sont illisibles). */
+export const currentMasterKey = (): Buffer => (KEY ??= masterKey());
 export function seal(plain: string): string {
   KEY ??= masterKey();
   const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', KEY, iv);

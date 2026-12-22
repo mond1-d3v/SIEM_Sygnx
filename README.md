@@ -119,6 +119,25 @@ En production : `deploy/sygnx.service` derrière `deploy/nginx.conf`, ou un cert
 3. **Branchez vos équipements** : Plateforme › Sources de journaux (syslog, Winlogbeat) et Connecteurs (API).
 4. **Ouvrez Incidents et Score & correctifs** : chaque point a son explication et sa commande.
 
+### Sauvegarde et restauration
+
+Paramètres › Sauvegarde & restauration : un fichier `.sygnx-backup` contient toute la plateforme (comptes,
+réglages, agents, événements, incidents, journal d'audit, certificats, secrets et clé maîtresse), chiffré par
+une phrase de passe (scrypt + AES-256-GCM) que Sygnx ne garde pas. Restaurer vérifie le fichier (intégrité,
+base saine, version), redémarre Sygnx et conserve l'état précédent dans `server-data/avant-restauration-…`.
+
+Sur une installation neuve, sans compte :
+
+```bash
+docker compose run --rm -v "$PWD/f.sygnx-backup:/tmp/f:ro" sygnx node server/restore-cli.ts /tmp/f
+docker compose restart sygnx   # (ou « up -d » s'il était arrêté) : la restauration s'applique au démarrage
+```
+
+### API
+
+Paramètres › Clés API : clés à durée limitée, lecture seule ou lecture + incidents, jamais d'administration.
+En-tête `Authorization: Bearer sgx_…` ; description OpenAPI 3.1 sur `/api/openapi.json`.
+
 ## Ce que l'agent peut et ne peut pas faire
 
 L'agent **lit** : inventaire, métriques, ports en écoute, contrôles de configuration, mises à jour en attente,
@@ -193,7 +212,7 @@ deploy/              nginx.conf, sygnx.service
 - [x] Mode crise NIS2 (article 23) et dossiers de preuves signés Ed25519, vérifiables hors ligne
 - [x] Suite d'attaques de bout en bout et fuzzing de toutes les routes à chaque envoi
 - [ ] Assistant « première valeur en moins de 10 minutes » et indicateur de couverture
-- [ ] Sauvegarde et restauration en un clic
+- [x] Sauvegarde et restauration en un clic
 - [ ] Paquets signés (.deb, .rpm, .msi), image GHCR, SBOM et signature cosign des publications
 - [ ] Règles Sigma, normalisation ECS complète, GeoIP
 - [ ] Horodatage qualifié (RFC 3161) des dossiers de preuves, rapport hebdomadaire par e-mail

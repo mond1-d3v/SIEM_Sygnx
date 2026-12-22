@@ -486,3 +486,48 @@ test('un compte « utilisateur » n\'atteint aucune route d\'administration (403
   const me = await fetch(base + '/api/auth/state', { headers: { cookie: ucookie } });
   assert.equal(((await me.json()) as { user: { role: string } }).user.role, 'user');
 });
+
+// ---------------------------------------------------------------- Sauvegarde et restauration (en dernier : redémarre le serveur)
+test('sauvegarde chiffrée téléchargée une fois, restauration vérifiée puis appliquée au redémarrage', { timeout: 180_000 }, async () => {
+  assert.equal((await req('/api/backup', { body: { passphrase: 'court', otp: '000000' } })).status, 400, 'phrase trop courte, refusée avant le code');
+  const PASS = 'Phrase de passe e2e assez longue';
+  const mk = await req('/api/backup', { body: { passphrase: PASS, otp: await freshOtp() } });
+  assert.equal(mk.status, 200, mk.text);
+  assert.equal((await req('/api/backup/zzzz')).status, 404);
+  const dl = await fetch(`${base}/api/backup/${mk.json.id}`, { headers: { cookie } });
+  assert.equal(dl.status, 200);
+  assert.match(dl.headers.get('content-disposition') ?? '', /attachment; filename="sygnx-sauvegarde-\d{4}-\d{2}-\d{2}\.sygnx-backup"/);
+  const file = Buffer.from(await dl.arrayBuffer());
+  assert.equal(file.subarray(0, 8).toString(), 'SYGNXBK1');
+  assert.equal((await fetch(`${base}/api/backup/${mk.json.id}`, { headers: { cookie } })).status, 404, 'téléchargement unique');
+
+  // Après la sauvegarde : une invitation qui doit disparaître à la restauration.
+  assert.equal((await req('/api/users', { body: { login: 'apres.sauvegarde', name: 'Après Sauvegarde', role: 'user' } })).status, 200);
+  const up = (body: Buffer, pass: string, otp: string, type = 'application/octet-stream') => fetch(`${base}/api/restore`, {
+    method: 'POST', body, headers: { cookie, 'x-csrf-token': csrf, 'content-type': type, 'x-sygnx-passphrase': encodeURIComponent(pass), 'x-sygnx-otp': otp },
+  }).then(async r => ({ status: r.status, text: await r.text() }));
+  assert.equal((await up(file, PASS, '000000', 'application/json')).status, 415);
+  assert.equal((await up(file, 'court', '000000')).status, 400);
+  const bad = await up(file, 'Phrase de passe fausse mais longue', await freshOtp());
+  assert.equal(bad.status, 400); assert.match(bad.text, /phrase_ou_fichier_invalide/);
+  const tampered = Buffer.from(file); tampered[tampered.length >> 1] ^= 0x40;
+  assert.equal((await up(tampered, PASS, await freshOtp())).status, 400, 'fichier altéré');
+  assert.equal((await req('/api/auth/state')).status, 200, 'le serveur tourne toujours');
+
+  const exited = new Promise<number | null>(ok => srv.once('exit', c => ok(c)));
+  const ok = await up(file, PASS, await freshOtp());
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal(await exited, 75, 'arrêt volontaire pour appliquer la restauration');
+
+  // Redémarrage (rôle de Docker / systemd) : la restauration est appliquée avant l'ouverture de la base.
+  srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
+    cwd: ROOT, env: { ...process.env, SYGNX_PORT: String(port), SYGNX_DATA: dir, SYGNX_HOST: '127.0.0.1', SYGNX_ADMIN_LOGIN: '', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  for (let i = 0; i < 100; i++) { try { if ((await fetch(base + '/healthz')).ok) break; } catch { /* pas encore prêt */ } await new Promise(r => setTimeout(r, 200)); }
+  const access = await req('/api/access/users');
+  assert.equal(access.status, 200, access.text);
+  assert.doesNotMatch(access.text, /apres\.sauvegarde/, 'données postérieures à la sauvegarde remplacées');
+  assert.match((await req('/api/audit/search?q=restaurée')).text, /Sauvegarde restaurée au démarrage/);
+  assert.equal((await req('/api/audit/verify')).json.ok, true, 'journal d\'audit toujours chaîné');
+  assert.ok(readdirSync(dir).some(f => f.startsWith('avant-restauration-')), 'état précédent conservé');
+});

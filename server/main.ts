@@ -1,5 +1,6 @@
 // Serveur Sygnx : console web + API + réception des agents. Aucune dépendance (Node ≥ 22.13, SQLite intégré).
 //   npm run build && npm run server
+import './restore-boot.ts'; // en premier : applique une restauration en attente avant l'ouverture de la base
 import { createServer as createHttp, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createServer as createHttps } from 'node:https';
 import { existsSync } from 'node:fs';
@@ -27,6 +28,9 @@ import { registerIngestRoutes, startSyslog } from './ingest.ts';
 import { registerAccessRoutes } from './access.ts';
 import { registerVerifyRoutes } from './verify.ts';
 import { registerApiKeyRoutes } from './apikeys.ts';
+import { registerBackupRoutes } from './backup.ts';
+import { restored } from './restore-apply.ts';
+import { audit } from './audit.ts';
 import { registerNis2Routes, startNis2 } from './nis2.ts';
 import { prodHeaders } from '../security-headers.ts';
 import { banner } from './banner.ts';
@@ -39,6 +43,8 @@ registerIncidentRoutes();
 registerNis2Routes();
 registerVerifyRoutes();
 registerApiKeyRoutes();
+registerBackupRoutes();
+if (restored) audit({ login: restored.stagedBy, category: 'config', action: 'Sauvegarde restaurée au démarrage', changes: [`Sauvegarde du ${restored.createdAt} (v${restored.version}, par ${restored.createdBy})`, `Anciennes données conservées : ${restored.previous}`], result: 'success' });
 registerProbeRoutes();
 registerExposureRoutes();
 registerKvRoutes();

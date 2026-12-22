@@ -18,6 +18,7 @@ import { NotifySettings } from '../components/settings/NotifySettings';
 import { ComplianceSettings } from '../components/settings/ComplianceSettings';
 import { PlatformSection } from '../components/settings/PlatformSettings';
 import { ApiKeys } from '../components/settings/ApiKeys';
+import { BackupSettings } from '../components/settings/BackupSettings';
 
 /** Espace réel : ces onglets sont servis par le serveur (réglages réellement appliqués). */
 const SERVER_SECS = ['rules', 'retention', 'scans', 'pentest'] as const;
@@ -110,7 +111,7 @@ export default function SettingsPage() {
               <div className="set-head">
                 <div className="icon-tile lg"><sec.icon size={20} /></div>
                 <div><h2 style={{ margin: 0, fontSize: 19, letterSpacing: '-.02em' }}>{sec.label}</h2><div className="faint">{sec.desc}</div></div>
-                {!['notifs', 'https', 'compliance', 'profile', 'api', 'users'].includes(sec.id) && !serverSec(sec.id) && <button className="btn sm" style={{ marginLeft: 'auto' }} onClick={reset}><RotateCcw size={13} />Valeurs par défaut</button>}
+                {!['notifs', 'https', 'compliance', 'profile', 'api', 'users', 'backup'].includes(sec.id) && !serverSec(sec.id) && <button className="btn sm" style={{ marginLeft: 'auto' }} onClick={reset}><RotateCcw size={13} />Valeurs par défaut</button>}
               </div>
               {sec.extra === 'profile' && <ProfileSettings />}
               {sec.extra === 'general' && <ThemePicker />}
@@ -121,6 +122,7 @@ export default function SettingsPage() {
               {sec.extra === 'compliance' && <ComplianceSettings />}
               {sec.extra === 'users' && (isDemo() ? <UsersRoles vals={vals} set={set} saved={saved} /> : <UsersReal />)}
               {sec.extra === 'api' && <ApiKeys />}
+              {sec.extra === 'backup' && <BackupSettings />}
               {!serverSec(sec.id) && sec.groups.map(g => ({ ...g, fields: isDemo() ? g.fields : g.fields.filter(f => !f.planned) })).filter(g => g.fields.length).map(g => (
                 <Card key={g.title} className="set-group">
                   <div className="gh"><b>{g.title}</b>{g.desc && <div>{g.desc}</div>}</div>

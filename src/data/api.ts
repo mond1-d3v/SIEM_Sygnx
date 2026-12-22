@@ -5,6 +5,8 @@ import { isDemo } from '../security/storage';
 
 let csrf = '';
 export const setCsrf = (t: string | null | undefined) => { csrf = t ?? ''; };
+/** Jeton anti-CSRF courant, pour les envois de fichier faits hors de api() (suivi de progression). */
+export const csrfToken = () => csrf;
 
 export class ApiError extends Error {
   status: number; code: string; detail?: string;
@@ -15,6 +17,14 @@ export class ApiError extends Error {
 const MESSAGES: Record<string, string> = {
   identifiants_invalides: 'Identifiant ou mot de passe incorrect.',
   code_invalide: 'Code incorrect ou expiré.',
+  phrase_trop_courte: 'Phrase de passe trop courte : 12 caractères au moins.',
+  phrase_ou_fichier_invalide: 'Phrase de passe incorrecte, ou fichier modifié ou incomplet. Rien n\'a été changé.',
+  sauvegarde_invalide: 'Ce fichier n\'est pas une sauvegarde Sygnx valide.',
+  base_invalide: 'La base contenue dans la sauvegarde est endommagée : rien n\'a été changé.',
+  version_plus_recente: 'Cette sauvegarde vient d\'une version plus récente de Sygnx : mettez Sygnx à jour d\'abord.',
+  cle_maitresse_differente: 'SYGNX_MASTER_KEY est définie sur ce serveur et diffère de la clé de la sauvegarde.',
+  operation_en_cours: 'Une sauvegarde ou une restauration est déjà en cours.',
+  trop_volumineux: 'Fichier trop volumineux.',
   portee_invalide: 'Portée invalide : lecture seule, ou lecture et incidents.',
   duree_invalide: 'Durée de validité invalide : de 1 à 365 jours.',
   trop_de_cles: 'Trop de clés actives (50 au plus) : révoquez celles qui ne servent plus.',

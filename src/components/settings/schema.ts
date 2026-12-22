@@ -4,7 +4,7 @@
 import type { ComponentType } from 'react';
 import {
   Settings2, ShieldCheck, Users, KeyRound, Server, ShieldAlert, Archive, Bell, Radar, Bug, Swords, Wand2, FileCode2,
-  Activity, Network, Lock, Scale, UserCircle,
+  Activity, Network, Lock, Scale, UserCircle, DatabaseBackup,
 } from 'lucide-react';
 import { isDemo } from '../../security/storage';
 import { org } from '../../data/mock';
@@ -19,7 +19,7 @@ export type Field = {
   planned?: boolean;
 };
 export type Group = { title: string; desc?: string; fields: Field[] };
-export type Section = { id: string; label: string; icon: ComponentType<{ size?: number; className?: string }>; desc: string; groups: Group[]; extra?: 'general' | 'users' | 'api' | 'notifs' | 'retention' | 'profile' | 'https' | 'compliance' };
+export type Section = { id: string; label: string; icon: ComponentType<{ size?: number; className?: string }>; desc: string; groups: Group[]; extra?: 'general' | 'users' | 'api' | 'notifs' | 'retention' | 'profile' | 'https' | 'compliance' | 'backup' };
 
 export const DAYS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
 export const LOCK_POLICY = 'Imposé par la politique de sécurité';
@@ -130,6 +130,7 @@ const ALL_SECTIONS: { grp: string; items: Section[] }[] = [
       ] },
     ] },
     { id: 'notifs', label: 'Notifications', icon: Bell, desc: 'Canaux d’alerte (e-mail, Teams, Slack…) et modèles de messages', extra: 'notifs', groups: [] },
+    { id: 'backup', label: 'Sauvegarde & restauration', icon: DatabaseBackup, desc: 'Toute la plateforme dans un fichier chiffré, et retour en arrière en un clic', extra: 'backup', groups: [] },
     { id: 'https', label: 'Domaine & HTTPS', icon: Lock, desc: 'Adresse publique de la console et certificat pour la production', extra: 'https', groups: [] },
     { id: 'compliance', label: 'Conformité & documents', icon: Scale, desc: 'Référentiels suivis et identité de l’organisation sur les documents', extra: 'compliance', groups: [] },
   ] },
@@ -243,7 +244,7 @@ export const FIELDS = ALL_FLAT.flatMap(s => s.groups.flatMap(g => g.fields.map(f
 
 
 /** Onglets réellement appliqués dans l'espace réel. */
-const REAL_IDS = new Set(['profile', 'general', 'users', 'api', 'notifs', 'https', 'compliance', 'rules', 'retention', 'scans', 'pentest']);
+const REAL_IDS = new Set(['profile', 'general', 'users', 'api', 'backup', 'notifs', 'https', 'compliance', 'rules', 'retention', 'scans', 'pentest']);
 export const SECTIONS = isDemo() ? ALL_SECTIONS : ALL_SECTIONS.map(g => ({ ...g, items: g.items.filter(i => REAL_IDS.has(i.id)) })).filter(g => g.items.length);
 export const ALL = SECTIONS.flatMap(g => g.items);
 
