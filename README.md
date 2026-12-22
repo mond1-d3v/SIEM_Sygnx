@@ -278,6 +278,7 @@ deploy/              nginx.conf, sygnx.service
 - [x] SSO OpenID Connect (Entra ID, Google Workspace, Okta, Keycloak) avec PKCE
 - [x] Réponse active encadrée : blocage d'IP par CrowdSec sur décision humaine, garde-fous et levée
 - [x] Archivage froid S3 compatible (signature V4, manifeste d'empreintes, rétention protégée)
+- [x] Scellement quotidien des journaux (signé, horodaté, chaîné) et pseudonymisation RGPD
 - [ ] Multi-organisation pour les prestataires
 - [ ] Audit de sécurité indépendant
 
