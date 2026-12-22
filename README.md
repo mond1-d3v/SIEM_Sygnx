@@ -157,6 +157,15 @@ groupes autorisés obligatoires) et le rôle administrateur suivre un groupe de 
 restent l'accès de secours. Les actions sensibles se confirment toujours par un code TOTP Sygnx, que chaque
 compte SSO active une fois.
 
+### Réponse active (CrowdSec)
+
+Paramètres › Règles & alertes › Réponse active : déclarez une machine pour Sygnx sur votre CrowdSec
+(`cscli machines add sygnx --password …`), puis saisissez l'adresse de l'API locale. Depuis un incident, le
+bouton « Bloquer » à côté d'une adresse pose une décision « ban » (1 h, 4 h, 24 h ou 7 jours) appliquée par vos
+bouncers. Sygnx ne bloque jamais la console, votre propre adresse, les machines supervisées, la liste protégée
+ni, par défaut, le réseau interne. Chaque action exige un code TOTP, au plus 20 par heure, et la levée ne
+supprime que la décision posée par Sygnx.
+
 ## Ce que l'agent peut et ne peut pas faire
 
 L'agent **lit** : inventaire, métriques, ports en écoute, contrôles de configuration, mises à jour en attente,
@@ -181,6 +190,7 @@ Le serveur ne contacte que :
 | `github.com`, `ghcr.io` | Trivy et sa base, règles SigmaHQ, seulement à votre demande | Rien |
 | `timestamp.digicert.com` (ou l'autorité choisie) | Horodatage RFC 3161 des dossiers de preuves (`SYGNX_TSA=0` pour couper) | L'empreinte SHA-256 de la signature, rien d'autre |
 | Votre annuaire (Entra ID, Google, Okta…) | Authentification unique, si vous l'activez | Le code d'autorisation à échanger (le navigateur fait le reste) |
+| Votre CrowdSec (API locale) | Réponse active, si vous l'activez | L'adresse IP à bloquer, la durée et le motif |
 | `crt.sh`, DNS | Diagnostic d'exposition d'un domaine vérifié | Le nom de domaine |
 | Vos services | Connecteurs et notifications que vous configurez | Ce que vous choisissez d'envoyer |
 
@@ -243,6 +253,7 @@ deploy/              nginx.conf, sygnx.service
 - [x] Rapport hebdomadaire par e-mail et messagerie
 - [x] Horodatage RFC 3161 des dossiers de preuves (autorité au choix, qualifiée eIDAS possible)
 - [x] SSO OpenID Connect (Entra ID, Google Workspace, Okta, Keycloak) avec PKCE
+- [x] Réponse active encadrée : blocage d'IP par CrowdSec sur décision humaine, garde-fous et levée
 - [ ] Multi-organisation pour les prestataires
 - [ ] Audit de sécurité indépendant
 

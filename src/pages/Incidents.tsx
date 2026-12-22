@@ -9,12 +9,14 @@ import { toast } from '../components/toast';
 import { api, errorText } from '../data/api';
 import { record, download } from '../activity/journal';
 import { DEMO, users } from '../data/mock';
+import { currentUser } from '../data/remote';
 import { useRemote } from '../data/remote';
 import { EXPLAIN } from '../data/explain';
 import { PAGE_HELP } from '../data/help';
 import { EmptyState } from '../components/DeployAgents';
 import { demoIncidents, type Status, type Inc, type Detail } from '../data/incidents';
 import { Nis2Panel, EvidenceButton } from '../components/Nis2Panel';
+import { BlockIpModal } from '../components/ActiveResponse';
 import { useDeclarations, nextStage, left } from '../data/nis2';
 
 const LABEL: Record<Status, string> = { new: 'Nouveau', in_progress: 'En cours', resolved: 'Résolu', false_positive: 'Faux positif' };
@@ -116,6 +118,8 @@ export default function Incidents() {
 
 function IncidentDrawer({ d, onClose, onUpdate }: { d: Detail; onClose: () => void; onUpdate: (p: { status?: Status; assignee?: string | null; comment?: string }) => Promise<void> }) {
   const [text, setText] = useState('');
+  const [block, setBlock] = useState<string | null>(null);
+  const admin = DEMO || currentUser().role === 'admin';
   const people = users.map(u => u.login); // remplis par l'instantané du serveur hors démo
   const x = EXPLAIN[d.rule];
   const exportMd = async () => {
@@ -150,7 +154,8 @@ function IncidentDrawer({ d, onClose, onUpdate }: { d: Detail; onClose: () => vo
           <span><span className="faint">Période </span>{fmt(d.firstAt)} → {fmt(d.lastAt)}</span>
           <span><span className="faint">Alertes </span><b>{d.count}</b></span>
           {d.users.length > 0 && <span><span className="faint">Comptes </span>{d.users.join(', ')}</span>}
-          {d.ips.length > 0 && <span><span className="faint">Adresses </span><span className="mono">{d.ips.join(', ')}</span></span>}
+          {d.ips.length > 0 && <span className="row wrap" style={{ gap: 6 }}><span className="faint">Adresses </span>{d.ips.map(ip => <span key={ip} className="row" style={{ gap: 4 }}><span className="mono">{ip}</span>
+            {admin && <button className="btn sm ghost" style={{ padding: '0 6px', height: 22 }} title="Bloquer cette adresse par CrowdSec (réponse active)" onClick={() => setBlock(ip)}><Ban size={12} />Bloquer</button>}</span>)}</span>}
         </div>
         {x && <div style={{ padding: 12, borderRadius: 12, background: 'var(--accent-soft)', fontSize: 13, display: 'grid', gap: 4 }}>
           <div className="row" style={{ gap: 6 }}><Lightbulb size={16} color="var(--accent)" /><b>En clair</b></div>
@@ -183,6 +188,7 @@ function IncidentDrawer({ d, onClose, onUpdate }: { d: Detail; onClose: () => vo
           </div>
         </section>
       </div>
+      {block && <BlockIpModal ip={block} incidentId={d.id} title={d.title} onClose={() => setBlock(null)} />}
     </Drawer>
   );
 }

@@ -83,6 +83,7 @@ Chaque point ci-dessous est dans le code ; ceux marqués ✓ sont aussi couverts
 | Un attaquant vole le secret d'un agent | Il peut seulement envoyer de faux événements pour cette machine ; révocation en un clic | Rotation automatique du secret |
 | L'agent envoie des données sensibles | Lignes de commande Windows filtrées sur la machine ; aucun contenu de fichier | Liste de champs envoyés documentée par source |
 | Un attaquant forge ou rejoue une connexion SSO | PKCE S256, state à usage unique lié au navigateur par cookie, nonce, signature du jeton vérifiée (RS/PS/ES, jamais `none` ni HS), émetteur exact (multi-locataire refusé), audience et azp, dates ; liaison par (émetteur, sub) ; identifiant sans domaine jamais lié | — |
+| Un compte volé utilise la réponse active pour couper des services | Action unique (ban d'IP), durée bornée, TOTP à chaque blocage, plafond horaire, console / agents / adresse de l'auteur / liste protégée / réseau interne jamais bloqués, levée ciblée, journal d'audit et chronologie de l'incident | — |
 | Un administrateur malveillant efface ses traces | Journal d'audit chaîné non modifiable par l'application | Export horodaté vers un stockage externe |
 
 ## Limites connues

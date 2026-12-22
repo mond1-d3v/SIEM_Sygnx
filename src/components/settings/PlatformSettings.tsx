@@ -5,6 +5,7 @@ import { Check, Plus, Pencil, Trash2, FlaskConical, Database, Archive, ShieldAle
 import { Card, Toggle, Segmented, Modal } from '../ui';
 import { toast } from '../toast';
 import { api, errorText } from '../../data/api';
+import { ActiveResponseCard } from '../ActiveResponse';
 import { SigmaRules } from './SigmaRules';
 
 type V = number | boolean | string | string[] | number[];
@@ -84,6 +85,7 @@ export function PlatformSection({ sec }: { sec: Sec }) {
       {sec === 'rules' && <BuiltinRules list={data.builtin} onChange={load} />}
       {sec === 'rules' && <CustomRules list={data.custom} onChange={load} />}
       {sec === 'rules' && <SigmaRules />}
+      {sec === 'rules' && <ActiveResponseCard />}
       {sec === 'retention' && <Storage data={data} onChange={load} />}
     </>
   );

@@ -108,11 +108,6 @@ const ALL_SECTIONS: { grp: string; items: Section[] }[] = [
         { k: 'rsSigma', label: 'Règles Sigma communautaires (SigmaHQ)', type: 'toggle', def: true },
         { k: 'rsEtPro', label: 'ET Pro (Proofpoint)', type: 'toggle', def: false, pro: true, planned: true },
       ] },
-      { title: 'Réponse active', fields: [
-        { k: 'ar', label: 'Réponse active', desc: 'Blocage automatique des IP à l’origine d’attaques', type: 'toggle', def: true, planned: true },
-        { k: 'arWhere', label: 'Point de blocage', type: 'select', opts: ['CrowdSec (bouncers)', 'pfSense', 'Pare-feu local de l’agent'], def: 'CrowdSec (bouncers)', planned: true },
-        { k: 'arTtl', label: 'Durée du blocage', type: 'number', unit: 'min', min: 1, max: 10080, def: 240, planned: true },
-      ] },
     ] },
     { id: 'retention', label: 'Rétention & indices', icon: Archive, desc: 'Durée de conservation, stockage, archivage et intégrité', extra: 'retention', groups: [
       { title: 'Stockage', fields: [
@@ -248,7 +243,6 @@ export const ALL = SECTIONS.flatMap(g => g.items);
 
 /** Feuille de route : fonctionnalités annoncées comme prévues, jamais présentées comme disponibles. */
 export const ROADMAP: { t: string; d: string }[] = [
-  { t: 'Réponse active encadrée', d: "Blocage d'IP via un bouncer CrowdSec, depuis une liste blanche d'actions, avec validation humaine et trace." },
   { t: 'Archivage froid', d: 'Export compressé des événements anciens vers un stockage S3 compatible.' },
   { t: 'Pseudonymisation RGPD et scellement des journaux', d: 'Masquage des données personnelles après un délai, horodatage qualifié des journaux.' },
   { t: 'Interface en anglais', d: "La console reste en français d'abord." },
