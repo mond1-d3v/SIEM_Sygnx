@@ -56,6 +56,22 @@ export function requireUser(c: Ctx, role?: 'admin'): Session {
   return s;
 }
 
+/**
+ * Confirmation d'une action sensible par un code TOTP frais (en plus de la session) : protège contre une session
+ * volée ou un poste laissé ouvert. Le code est consommé (pas de rejeu) et les essais sont limités.
+ */
+export function confirmOtp(c: Ctx, s: Session, otp: unknown, action: string) {
+  if (!allow(`otp-confirm:${s.user.login}`, 5, 5 * 60_000)) throw new HttpError(429, 'trop_de_tentatives');
+  const u = db.prepare('SELECT totp, totp_last FROM users WHERE id = ?').get(s.user.id) as { totp: string | null; totp_last: number } | undefined;
+  if (!u?.totp) throw new HttpError(403, 'mfa_requise');
+  const step = verifyTotp(unseal(u.totp), String(otp ?? ''), u.totp_last);
+  if (step === null) {
+    audit({ login: s.user.login, ip: c.ip, category: 'auth', action: `Code TOTP refusé pour : ${action}`, result: 'failed' });
+    throw new HttpError(401, 'code_invalide');
+  }
+  db.prepare('UPDATE users SET totp_last = ? WHERE id = ?').run(step, s.user.id);
+}
+
 // ---------------------------------------------------------------- Codes d'activation (premier administrateur, invitations)
 // Les codes sont conservés en base sous forme d'empreinte SHA-256 : une copie de la base ne permet pas de les utiliser.
 interface Invite { login: string | null; name: string | null; role: 'admin' | 'user'; expires: number; secret: string | null; reset?: number; by?: string | null }

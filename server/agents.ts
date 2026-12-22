@@ -4,12 +4,21 @@ import { config, VERSION } from './config.ts';
 import { HttpError, num, optStr, readJson, route, str, type Ctx } from './http.ts';
 import { allow, safeEqual, sha256, token } from './security.ts';
 import { audit } from './audit.ts';
-import { requireUser } from './auth.ts';
+import { confirmOtp, requireUser } from './auth.ts';
 import { CHECKS, IMPACT, portChecks, type Level } from './rules.ts';
 import { insertEvents, type NewEvent } from './events.ts';
 import { agentHashes } from './agentfiles.ts';
 
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/;
+const IPV4_RE = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+/** « 1.3.0 » ≥ « 1.2.9 » ; une version absente ou illisible est considérée comme ancienne. */
+export function versionAtLeast(v: string | null, min: string): boolean {
+  const p = (x: string) => x.split('.').map(n => Number.parseInt(n, 10));
+  if (!v || !/^\d+\.\d+\.\d+/.test(v)) return false;
+  const a = p(v), b = p(min);
+  for (let i = 0; i < 3; i++) { if (a[i] !== b[i]) return a[i] > b[i]; }
+  return true;
+}
 const LEVELS = new Set<Level>(['critical', 'error', 'warning', 'info', 'debug']);
 export const JOB_ACTIONS: Record<string, string> = {
   refresh: 'Rafraîchir l\'inventaire et les contrôles',
@@ -123,6 +132,10 @@ export function registerAgentRoutes() {
 
     tx(() => {
       const info = Object.keys(h).length ? hostInfo({ ...h, hostname: h.hostname ?? a.hostname }) : null;
+      if (info && info.hostname !== a.hostname) {
+        db.prepare('UPDATE agents SET hostname = ? WHERE id = ?').run(info.hostname, a.id);
+        audit({ login: 'agent', ip: c.ip, category: 'inventory', action: `Nom de machine changé : ${a.hostname} → ${info.hostname}`, target: info.hostname, result: 'success' });
+      }
       db.prepare(`UPDATE agents SET last_seen = ?, cpu = ?, ram = ?, disk = ?, net_in = ?, net_out = ?, temp = ?,
           agent_version = COALESCE(?, agent_version), uptime_sec = COALESCE(?, uptime_sec), ip = COALESCE(?, ip),
           os_name = COALESCE(?, os_name), os_version = COALESCE(?, os_version), kernel = COALESCE(?, kernel), cores = COALESCE(?, cores), ram_mb = COALESCE(?, ram_mb),
@@ -145,7 +158,10 @@ export function registerAgentRoutes() {
           .run(N(jr.exitCode, -1e6, 1e6) === 0 ? 'done' : 'failed', N(jr.exitCode, -1e6, 1e6) ?? -1, S(jr.output, 20_000) ?? '', now, S(jr.id, 40) ?? '', a.id);
       }
     });
-    const jobs = db.prepare("SELECT id, action, dry_run AS dry FROM jobs WHERE agent_id = ? AND status = 'queued' ORDER BY created_at LIMIT 5").all(a.id) as { id: string; action: string; dry: number }[];
+    const queued = db.prepare("SELECT id, action, dry_run AS dry FROM jobs WHERE agent_id = ? AND status = 'queued' ORDER BY created_at LIMIT 5").all(a.id) as { id: string; action: string; dry: number }[];
+    // Changements d'identité un par un : le suivant part quand l'agent a rendu compte du précédent.
+    let identityBusy = !!db.prepare("SELECT 1 FROM jobs WHERE agent_id = ? AND status = 'sent' AND action LIKE 'set-%'").get(a.id);
+    const jobs = queued.filter(j => { if (!j.action.startsWith('set-')) return true; if (identityBusy) return false; identityBusy = true; return true; });
     for (const j of jobs) db.prepare("UPDATE jobs SET status = 'sent', started_at = ? WHERE id = ?").run(now, j.id);
     return { interval: config.agentInterval, jobs };
   });
@@ -243,6 +259,43 @@ export function registerConsoleAgentRoutes() {
     db.prepare("INSERT INTO jobs (id, agent_id, action, dry_run, status, created_by, created_at) VALUES (?, ?, ?, ?, 'queued', ?, ?)").run(id, c.params.id, action, b.dryRun === false ? 0 : 1, s.user.login, Date.now());
     audit({ login: s.user.login, ip: c.ip, category: 'remediation', action: `Tâche envoyée : ${JOB_ACTIONS[action]}`, target: a.hostname, result: 'success', command: `sygnx-agent job ${action} --host ${a.hostname}` });
     return { id };
+  });
+
+  // Nom et adresse IP de la machine, appliqués par l'agent (service root sous Linux, SYSTEM sous Windows),
+  // avec retour automatique si la machine ne joint plus Sygnx. Action sensible : code TOTP exigé.
+  route('POST', '/api/agents/:id/identity', async c => {
+    const s = requireUser(c, 'admin');
+    const b = await readJson(c, 2048);
+    const a = db.prepare('SELECT hostname, ip, platform, revoked, agent_version AS v FROM agents WHERE id = ?').get(c.params.id) as { hostname: string; ip: string | null; platform: string; revoked: number; v: string | null } | undefined;
+    if (!a || a.revoked) throw new HttpError(404, 'introuvable');
+    const hostname = b.hostname === undefined ? undefined : String(b.hostname).trim().toLowerCase();
+    const ip = b.ip === undefined ? undefined : String(b.ip).trim();
+    const hostRe = a.platform === 'windows' ? /^[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?$/ : /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+    if (hostname !== undefined && !hostRe.test(hostname)) throw new HttpError(400, 'nom_invalide', a.platform === 'windows' ? '15 caractères au plus : lettres minuscules, chiffres et tirets' : '63 caractères au plus : lettres minuscules, chiffres et tirets');
+    if (ip !== undefined && !IPV4_RE.test(ip)) throw new HttpError(400, 'ip_invalide');
+    const wantName = hostname !== undefined && hostname !== a.hostname.toLowerCase(), wantIp = ip !== undefined && ip !== a.ip;
+    if (!wantName && !wantIp) throw new HttpError(400, 'rien_a_changer');
+    if (!versionAtLeast(a.v, '1.3.0')) throw new HttpError(409, 'agent_obsolete', `version ${a.v ?? '?'} : 1.3.0 requise`);
+    if (wantIp && db.prepare('SELECT 1 FROM agents WHERE revoked = 0 AND ip = ? AND id != ?').get(ip, c.params.id)) throw new HttpError(409, 'ip_utilisee');
+    if (db.prepare("SELECT 1 FROM jobs WHERE agent_id = ? AND (action LIKE 'set-%') AND status IN ('queued', 'sent')").get(c.params.id)) throw new HttpError(409, 'changement_en_cours');
+    confirmOtp(c, s, b.otp, `changement d'identité de ${a.hostname}`);
+    const now = Date.now(), out: { id: string; action: string }[] = [];
+    const ins = db.prepare("INSERT INTO jobs (id, agent_id, action, dry_run, status, created_by, created_at) VALUES (?, ?, ?, 0, 'queued', ?, ?)");
+    // Le nom d'abord : un changement d'adresse peut couper la machine quelques secondes.
+    if (wantName) { const id = 'jb_' + token(9); ins.run(id, c.params.id, `set-hostname:${hostname}`, s.user.login, now); out.push({ id, action: 'hostname' }); }
+    if (wantIp) { const id = 'jb_' + token(9); ins.run(id, c.params.id, `set-ip:${ip}`, s.user.login, now + 1); out.push({ id, action: 'ip' }); }
+    audit({ login: s.user.login, ip: c.ip, category: 'inventory', action: `Changement d'identité demandé : ${a.hostname}`, target: a.hostname, result: 'info',
+      changes: [wantName && `Nom : ${a.hostname} → ${hostname}`, wantIp && `Adresse IP : ${a.ip ?? '—'} → ${ip}`].filter((x): x is string => Boolean(x)),
+      command: [wantName && `sygnx-agent set-hostname ${hostname}`, wantIp && `sygnx-agent set-ip ${ip}`].filter(Boolean).join(' && ') });
+    return { jobs: out };
+  });
+
+  route('GET', '/api/jobs/:id', c => {
+    requireUser(c, 'admin');
+    const j = db.prepare(`SELECT j.id, j.action, j.status, j.created_at AS createdAt, j.started_at AS startedAt, j.finished_at AS finishedAt, j.exit_code AS exitCode, j.output,
+      a.hostname, a.ip, a.last_seen AS lastSeen FROM jobs j JOIN agents a ON a.id = j.agent_id WHERE j.id = ?`).get(c.params.id);
+    if (!j) throw new HttpError(404, 'introuvable');
+    return j;
   });
 
   route('GET', '/api/jobs', c => {

@@ -19,7 +19,7 @@
 set -u
 umask 077
 
-AGENT_VERSION="1.2.1"
+AGENT_VERSION="1.3.0"
 SYGNX_URL="${SYGNX_URL:-__SYGNX_URL__}"
 SYGNX_TOKEN="${SYGNX_TOKEN:-__SYGNX_TOKEN__}"
 SYGNX_ALLOW_HTTP="${SYGNX_ALLOW_HTTP:-__SYGNX_ALLOW_HTTP__}"
@@ -248,6 +248,86 @@ pkg_request() { # $1 = id de tâche, $2 = install|remove, $3 = outil
   printf '%s %s %s\n' "$1" "$2" "$3" > "$STATE/pkg.req.tmp" && mv -f "$STATE/pkg.req.tmp" "$STATE/pkg.req"
 }
 pkg_poll() { [ -s "$STATE/pkg.res" ] && JOB_RESULTS="${JOB_RESULTS:+$JOB_RESULTS,}$(cat "$STATE/pkg.res")"; return 0; }
+# Changement d'identité (nom, adresse IP) : même canal que le catalogue, exécuté par le service root.
+identity_request() { # $1 = id de tâche, $2 = hostname|ip, $3 = valeur
+  [ -f /etc/systemd/system/sygnx-pkg.path ] || { echo "Agent à mettre à jour (sudo sygnx-agent install --force) pour appliquer ce changement."; return 1; }
+  [ -e "$STATE/pkg.req" ] && { echo "Une autre opération est déjà en cours sur cette machine."; return 1; }
+  printf '%s %s %s\n' "$1" "$2" "$3" > "$STATE/pkg.req.tmp" && mv -f "$STATE/pkg.req.tmp" "$STATE/pkg.req"
+}
+ip2int() { local IFS=.; local a b c d; read -r a b c d <<< "$1"; echo $(( (a << 24) + (b << 16) + (c << 8) + d )); }
+valid_ipv4() {
+  [[ "$1" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || return 1
+  local o; for o in "${BASH_REMATCH[@]:1}"; do [[ "$o" =~ ^0[0-9] ]] && return 1; [ "$o" -le 255 ] || return 1; done
+}
+server_reachable() { # la machine joint-elle encore la console ? (6 essais sur 30 s)
+  local i; for i in 1 2 3 4 5 6; do curl "${CURL_OPTS[@]}" --retry 0 --max-time 5 -o /dev/null "$SYGNX_URL/healthz" 2>/dev/null && return 0; sleep 5; done; return 1
+}
+set_hostname_root() {
+  local new=$1 old; old=$(uname -n)
+  [[ "$new" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || { echo "Nom invalide : $new (lettres minuscules, chiffres et tirets, 63 caractères au plus)."; return 1; }
+  [ "$new" = "$old" ] && { echo "La machine s'appelle déjà $new."; return 0; }
+  if have hostnamectl; then hostnamectl set-hostname "$new" || { echo "hostnamectl a refusé le nom $new."; return 1; }
+  else printf '%s\n' "$new" > /etc/hostname && hostname "$new" || return 1; fi
+  # /etc/hosts associe souvent l'ancien nom à 127.0.1.1 : sans mise à jour, sudo devient lent.
+  if grep -qwF "$old" /etc/hosts 2>/dev/null; then
+    cp -p /etc/hosts /etc/hosts.sygnx-bak
+    # Réécriture sur place (même inode) : fonctionne aussi quand /etc/hosts est un montage (conteneurs).
+    local re=${old//./\\.}; sed -E "s/(^|[[:space:]])${re}([[:space:]]|$)/\1${new}\2/g; s/(^|[[:space:]])${re}\./\1${new}./g" /etc/hosts.sygnx-bak > /etc/hosts
+  fi
+  echo "Nom de la machine : $old → $new. Ancien /etc/hosts conservé dans /etc/hosts.sygnx-bak."
+}
+set_ip_root() {
+  local new=$1 route dev gw cur src pfx mask n s all hp dns
+  valid_ipv4 "$new" || { echo "Adresse IPv4 invalide : $new"; return 1; }
+  route=$(ip -4 route show default 2>/dev/null | head -1)
+  dev=$(awk '{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1); exit}}' <<< "$route")
+  gw=$(awk '{for(i=1;i<NF;i++) if($i=="via"){print $(i+1); exit}}' <<< "$route")
+  [ -n "$dev" ] && [ -n "$gw" ] || { echo "Aucune route par défaut : impossible de savoir quelle interface modifier."; return 1; }
+  cur=$(ip -o -4 addr show dev "$dev" scope global 2>/dev/null | awk '{print $4; exit}')
+  src=${cur%/*}; pfx=${cur#*/}
+  [ -n "$src" ] && [ -n "$pfx" ] || { echo "Aucune adresse IPv4 sur $dev."; return 1; }
+  [ "$new" = "$src" ] && { echo "La machine a déjà l'adresse $new."; return 0; }
+  mask=$(( pfx == 0 ? 0 : (0xFFFFFFFF << (32 - pfx)) & 0xFFFFFFFF )); n=$(ip2int "$new"); s=$(ip2int "$src"); all=$(( ~mask & 0xFFFFFFFF )); hp=$(( n & all ))
+  [ $(( n & mask )) = $(( s & mask )) ] || { echo "$new n'est pas dans le sous-réseau de $dev ($cur). Pour changer de réseau, changez d'abord le VLAN ou le DHCP, puis l'adresse."; return 1; }
+  { [ "$hp" = 0 ] || [ "$hp" = "$all" ]; } && { echo "$new est l'adresse du réseau ou de diffusion de $cur."; return 1; }
+  [ "$new" = "$gw" ] && { echo "$new est l'adresse de la passerelle."; return 1; }
+  if ping -c 2 -W 1 "$new" >/dev/null 2>&1; then echo "L'adresse $new répond déjà sur le réseau : elle est utilisée par une autre machine."; return 1; fi
+  local apply revert how
+  if have nmcli && nmcli -t -f RUNNING general 2>/dev/null | grep -q running && nmcli -g GENERAL.CONNECTION device show "$dev" 2>/dev/null | grep -q .; then
+    local con om oa og od; con=$(nmcli -g GENERAL.CONNECTION device show "$dev")
+    dns=$(nmcli -g IP4.DNS device show "$dev" 2>/dev/null | sed 's/ | /,/g')
+    om=$(nmcli -g ipv4.method con show "$con"); oa=$(nmcli -g ipv4.addresses con show "$con" | sed 's/ //g'); og=$(nmcli -g ipv4.gateway con show "$con"); od=$(nmcli -g ipv4.dns con show "$con" | sed 's/ //g')
+    how="NetworkManager (connexion « $con »)"
+    apply() { nmcli con mod "$con" ipv4.method manual ipv4.addresses "$new/$pfx" ipv4.gateway "$gw" ${dns:+ipv4.dns "$dns"} && nmcli con up "$con" >/dev/null; }
+    revert() { nmcli con mod "$con" ipv4.method "$om" ipv4.addresses "$oa" ipv4.gateway "$og" ipv4.dns "$od" && nmcli con up "$con" >/dev/null; }
+  elif [ -d /etc/netplan ] && have netplan; then
+    local f="/etc/netplan/99-sygnx-$dev.yaml" had=0
+    dns=$(resolvectl dns "$dev" 2>/dev/null | sed 's/^[^:]*: *//; s/ \+/, /g')
+    [ -f "$f" ] && { cp -p "$f" "$f.sygnx-bak"; had=1; }
+    how="netplan ($f)"
+    apply() {
+      { printf 'network:\n  version: 2\n  ethernets:\n    %s:\n      dhcp4: false\n      addresses: [%s/%s]\n      routes:\n        - to: default\n          via: %s\n' "$dev" "$new" "$pfx" "$gw"
+        if [ -n "$dns" ]; then printf '      nameservers:\n        addresses: [%s]\n' "$dns"; fi; } > "$f"
+      chmod 600 "$f"
+      netplan generate 2>&1 || { echo "Configuration netplan refusée : aucun changement appliqué."; return 1; }
+      netplan apply
+    }
+    revert_files() { if [ "$had" = 1 ]; then mv -f "$f.sygnx-bak" "$f"; else rm -f "$f"; fi; }
+    revert() { revert_files; netplan apply; }
+  else
+    echo "Configuration réseau non gérée automatiquement sur cette machine (ni NetworkManager ni netplan)."
+    echo "À faire à la main : remplacer $src par $new (préfixe /$pfx, passerelle $gw) dans la configuration de $dev."
+    return 1
+  fi
+  echo "Interface $dev : $src/$pfx → $new/$pfx, passerelle $gw, via $how."
+  if ! apply; then echo "Échec de l'application : retour à $src."; revert; return 1; fi
+  sleep 3
+  if ! ip -o -4 addr show dev "$dev" | grep -q " $new/"; then echo "La nouvelle adresse n'apparaît pas sur $dev : retour à $src."; revert; return 1; fi
+  if ! server_reachable; then echo "La machine ne joint plus Sygnx avec $new : retour automatique à $src."; revert; return 1; fi
+  if [ -n "${f:-}" ] && [ -f "$f.sygnx-bak" ]; then rm -f "$f.sygnx-bak"; fi
+  echo "Adresse appliquée et vérifiée : la machine joint Sygnx avec $new."
+}
+
 # Côté root (service sygnx-pkg, déclenché par la présence de la demande).
 cmd_pkg() {
   require_root
@@ -256,7 +336,16 @@ cmd_pkg() {
   read -r id action recipe <<< "$req"
   case "$id" in jb_*) ;; *) exit 0 ;; esac
   case "$id" in *[!A-Za-z0-9_-]*) exit 0 ;; esac
-  case "$action" in install|remove) ;; *) exit 0 ;; esac
+  case "$action" in
+    install|remove) ;;
+    hostname|ip)
+      load_conf
+      if [ "$action" = hostname ]; then out=$(set_hostname_root "$recipe" 2>&1); rc=$?; else out=$(set_ip_root "$recipe" 2>&1); rc=$?; fi
+      printf '{"id":"%s","exitCode":%s,"output":%s}' "$id" "$rc" "$(json_str "$(printf '%s' "$out" | tail -c 3000)")" > "$STATE/pkg.res.tmp"
+      chown "$SVC_USER":"$SVC_USER" "$STATE/pkg.res.tmp" 2>/dev/null; mv -f "$STATE/pkg.res.tmp" "$STATE/pkg.res"
+      log "identité : $action $recipe → code $rc"; exit 0 ;;
+    *) exit 0 ;;
+  esac
   fam=$(pkg_family)
   if ! pkgs=$(recipe_pkgs "$recipe" "$fam"); then out="Outil non autorisé ou indisponible : $recipe"; rc=1
   else
@@ -317,7 +406,7 @@ post_report() { # écrit la réponse dans $STATE/resp ; retourne le code HTTP
 
 run_jobs() {
   JOB_RESULTS=""
-  local jobs; jobs=$(grep -o '"id":"jb_[A-Za-z0-9_-]*","action":"[a-z0-9:-]*"' "$STATE/resp" 2>/dev/null || true)
+  local jobs; jobs=$(grep -o '"id":"jb_[A-Za-z0-9_-]*","action":"[a-z0-9:.-]*"' "$STATE/resp" 2>/dev/null || true)
   [ -z "$jobs" ] && return 1
   local line id action out rc res=()
   while IFS= read -r line; do
@@ -327,6 +416,8 @@ run_jobs() {
       refresh) out="Inventaire et contrôles rafraîchis." ;;
       updates-check) FORCE_UPDATES=1; out="Mises à jour : $(updates_json)" ;;
       logs-flush) out="Journaux envoyés." ;;
+      set-hostname:*) if out=$(identity_request "$id" hostname "${action#*:}"); then log "tâche $id ($action) → transmise au service root"; continue; else rc=1; fi ;;
+      set-ip:*) if out=$(identity_request "$id" ip "${action#*:}"); then log "tâche $id ($action) → transmise au service root"; continue; else rc=1; fi ;;
       install:*|remove:*)
         if out=$(pkg_request "$id" "${action%%:*}" "${action#*:}"); then log "tâche $id ($action) → transmise au service d'installation"; continue; else rc=1; fi ;;
       *) out="Action non autorisée par l'agent : $action"; rc=1 ;;  # liste blanche côté agent aussi

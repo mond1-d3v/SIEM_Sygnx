@@ -13,7 +13,7 @@
 #  - seules les actions d'une liste blanche peuvent être demandées par la console (aucune commande arbitraire).
 
 $ErrorActionPreference = 'Stop'
-$AgentVersion = '1.2.1'
+$AgentVersion = '1.3.0'
 $Preset = @{ Url = '__SYGNX_URL__'; Token = '__SYGNX_TOKEN__'; AllowHttp = '__SYGNX_ALLOW_HTTP__' }
 
 function Get-Opt([string]$name, [string]$preset) {
@@ -406,6 +406,66 @@ function Invoke-CatalogJob([string]$action) {
   throw "Outil non autorisé ou indisponible sous Windows : $tool"
 }
 
+# ---------------------------------------------------------------- Identité réseau (nom, adresse IP)
+# Arithmétique sur Int64 : sous PowerShell 5.1, le littéral 0xFFFFFFFF vaut -1 (Int32), d'où aucun opérateur binaire sur 32 bits ici.
+function ConvertTo-IpInt([string]$a) { $o = $a.Split('.') | ForEach-Object { [int64]$_ }; return [int64]($o[0] * 16777216 + $o[1] * 65536 + $o[2] * 256 + $o[3]) }
+function Test-Ipv4([string]$a) {
+  if ($a -notmatch '^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$') { return $false }
+  foreach ($o in $a.Split('.')) { if ([int]$o -gt 255 -or ($o.Length -gt 1 -and $o.StartsWith('0'))) { return $false } }
+  return $true
+}
+function Test-SygnxReachable([string]$url) {
+  for ($i = 0; $i -lt 6; $i++) {
+    try { $r = Invoke-WebRequest -Uri "$url/healthz" -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop; if ($r.StatusCode -eq 200) { return $true } } catch { }
+    Start-Sleep -Seconds 5
+  }
+  return $false
+}
+function Set-SygnxHostname([string]$new) {
+  if ($new -notmatch '^[a-z0-9]([a-z0-9-]{0,13}[a-z0-9])?$') { throw "Nom invalide : $new (sous Windows : 15 caractères au plus, lettres minuscules, chiffres et tirets)." }
+  $old = $env:COMPUTERNAME
+  if ($new -ieq $old) { return "La machine s'appelle déjà $new." }
+  $cs = Get-CimInstance Win32_ComputerSystem
+  if ($cs.PartOfDomain) { throw "Machine membre du domaine $($cs.Domain) : le renommage exige un compte du domaine. Sur la machine : Rename-Computer -NewName $new -DomainCredential (Get-Credential) -Restart" }
+  Rename-Computer -NewName $new -Force -ErrorAction Stop -WarningAction SilentlyContinue
+  return "Nom de la machine : $old → $new. Effectif au prochain redémarrage (par exemple : shutdown /r /t 300)."
+}
+function Set-SygnxIp([string]$new, [string]$url) {
+  if (-not (Test-Ipv4 $new)) { throw "Adresse IPv4 invalide : $new" }
+  $cfg = Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } | Select-Object -First 1
+  if (-not $cfg) { throw "Aucune interface active avec passerelle par défaut : impossible de savoir quelle interface modifier." }
+  $idx = $cfg.InterfaceIndex; $gw = "$(@($cfg.IPv4DefaultGateway)[0].NextHop)"
+  $cur = Get-NetIPAddress -InterfaceIndex $idx -AddressFamily IPv4 -ErrorAction Stop | Where-Object { $_.PrefixOrigin -ne 'WellKnown' } | Select-Object -First 1
+  $src = "$($cur.IPAddress)"; $pfx = [int]$cur.PrefixLength
+  if ($new -eq $src) { return "La machine a déjà l'adresse $new." }
+  $size = [int64][math]::Pow(2, 32 - $pfx)   # nombre d'adresses du sous-réseau
+  $n = ConvertTo-IpInt $new; $s = ConvertTo-IpInt $src; $hp = $n % $size
+  if ([math]::Floor($n / $size) -ne [math]::Floor($s / $size)) { throw "$new n'est pas dans le sous-réseau de l'interface ($src/$pfx). Pour changer de réseau, changez d'abord le VLAN ou le DHCP, puis l'adresse." }
+  if ($hp -eq 0 -or $hp -eq $size - 1) { throw "$new est l'adresse du réseau ou de diffusion de $src/$pfx." }
+  if ($new -eq $gw) { throw "$new est l'adresse de la passerelle." }
+  if (Test-Connection -ComputerName $new -Count 2 -Quiet -ErrorAction SilentlyContinue) { throw "L'adresse $new répond déjà sur le réseau : elle est utilisée par une autre machine." }
+  $dhcp = (Get-NetIPInterface -InterfaceIndex $idx -AddressFamily IPv4).Dhcp -eq 'Enabled'
+  $dns = @((Get-DnsClientServerAddress -InterfaceIndex $idx -AddressFamily IPv4).ServerAddresses)
+  $restore = {
+    Remove-NetRoute -InterfaceIndex $idx -DestinationPrefix '0.0.0.0/0' -Confirm:$false -ErrorAction SilentlyContinue
+    Remove-NetIPAddress -InterfaceIndex $idx -IPAddress $new -Confirm:$false -ErrorAction SilentlyContinue
+    if ($dhcp) { Set-NetIPInterface -InterfaceIndex $idx -Dhcp Enabled; Set-DnsClientServerAddress -InterfaceIndex $idx -ResetServerAddresses; ipconfig /renew | Out-Null }
+    else { New-NetIPAddress -InterfaceIndex $idx -IPAddress $src -PrefixLength $pfx -DefaultGateway $gw -ErrorAction SilentlyContinue | Out-Null; if ($dns.Count) { Set-DnsClientServerAddress -InterfaceIndex $idx -ServerAddresses $dns } }
+  }
+  $log = "Interface $($cfg.InterfaceAlias) : $src/$pfx → $new/$pfx, passerelle $gw$(if ($dhcp) { ' (DHCP désactivé)' })."
+  try {
+    if ($dhcp) { Set-NetIPInterface -InterfaceIndex $idx -Dhcp Disabled -ErrorAction Stop }
+    Remove-NetRoute -InterfaceIndex $idx -DestinationPrefix '0.0.0.0/0' -Confirm:$false -ErrorAction SilentlyContinue
+    Remove-NetIPAddress -InterfaceIndex $idx -IPAddress $src -Confirm:$false -ErrorAction Stop
+    New-NetIPAddress -InterfaceIndex $idx -IPAddress $new -PrefixLength $pfx -DefaultGateway $gw -ErrorAction Stop | Out-Null
+    if ($dns.Count) { Set-DnsClientServerAddress -InterfaceIndex $idx -ServerAddresses $dns }
+  } catch { & $restore; throw "$log Échec de l'application ($($_.Exception.Message)) : retour à $src." }
+  Start-Sleep -Seconds 3
+  if (-not (Get-NetIPAddress -InterfaceIndex $idx -IPAddress $new -ErrorAction SilentlyContinue)) { & $restore; throw "$log La nouvelle adresse n'apparaît pas : retour à $src." }
+  if (-not (Test-SygnxReachable $url)) { & $restore; throw "$log La machine ne joint plus Sygnx avec $new : retour automatique à $src." }
+  return "$log Adresse appliquée et vérifiée : la machine joint Sygnx avec $new."
+}
+
 # ---------------------------------------------------------------- Boucle
 $JobLabels = @{ 'refresh' = 'Inventaire et contrôles rafraîchis.'; 'logs-flush' = 'Journaux envoyés.' }
 function Send-Report($conf, [bool]$full, [bool]$forceUpdates, $jobResults) {
@@ -433,6 +493,8 @@ function Invoke-Run {
           $rc = 0
           if ($j.action -eq 'updates-check') { $force = $true; $out = 'Recherche des mises à jour effectuée.' }
           elseif ($JobLabels.ContainsKey($j.action)) { $out = $JobLabels[$j.action] }
+          elseif ("$($j.action)" -match '^set-hostname:([a-z0-9-]{1,63})$') { try { $out = Set-SygnxHostname $Matches[1] } catch { $rc = 1; $out = "$($_.Exception.Message)" } }
+          elseif ("$($j.action)" -match '^set-ip:((\d{1,3}\.){3}\d{1,3})$') { try { $out = Set-SygnxIp $Matches[1] $conf.Url } catch { $rc = 1; $out = "$($_.Exception.Message)" } }
           elseif ("$($j.action)" -match '^(install|remove):[a-z0-9-]{2,40}$') { try { $out = Invoke-CatalogJob "$($j.action)" } catch { $rc = 1; $out = "Échec : $($_.Exception.Message)" } }
           else { $rc = 1; $out = "Action non autorisée par l'agent : $($j.action)" } # liste blanche côté agent aussi
           Write-Log "tâche $($j.id) ($($j.action)) -> code $rc"

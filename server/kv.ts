@@ -15,6 +15,7 @@ const KEYS: Record<string, string> = {
   'pentest.campaigns': 'Registre des tests d\'intrusion',
   'compliance.frameworks': 'Référentiels de conformité suivis',
   'org.profile': 'Identité de l\'organisation (en-tête des documents)',
+  inventory: 'Inventaire et cartographie (zones, noms, adresses, sites)',
 };
 const MAX = 256 * 1024;
 
