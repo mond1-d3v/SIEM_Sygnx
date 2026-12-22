@@ -1226,3 +1226,15 @@ textarea.input { height: auto; min-height: 60px; padding: 8px 10px; line-height:
 .vf-hints { margin: 0; padding-left: 18px; font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
 @media (prefers-reduced-motion: reduce) { .vf-spin { animation-duration: 2.4s; } .vmark .ring, .vmark .mark { animation-duration: .01s; animation-delay: 0s; } .vmark.ok, .vmark.ko { animation: none; } }
 .vf-out { margin: 6px 0 0; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; word-break: break-word; color: var(--muted); }
+
+/* Indicateur de couverture */
+.cov { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; align-items: center; }
+.cov-score { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.cov-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cov-list li { display: grid; grid-template-columns: 16px minmax(0, 1fr) 90px; gap: 10px; align-items: start; font-size: 13px; }
+.cov-list li > svg { margin-top: 2px; }
+.cov-list .link { font-size: 12.5px; margin-top: 2px; }
+.cov-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; margin-top: 6px; }
+.cov-bar i { display: block; height: 100%; background: var(--good); border-radius: 3px; }
+.cov-partial .cov-bar i { background: var(--warn); }
+@media (max-width: 720px) { .cov { grid-template-columns: 1fr; } .cov-list li { grid-template-columns: 16px minmax(0, 1fr); } .cov-bar { display: none; } }

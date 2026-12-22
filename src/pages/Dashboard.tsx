@@ -13,6 +13,7 @@ import { Level } from '../components/level';
 import { machines, events24h, cves, audit, logs, ruleMeta, mitreTop, alertLevels24h, agentStats, org, users, scoreHistory, connectors, DEMO } from '../data/mock';
 import { useRemote, ago, logins } from '../data/remote';
 import { EmptyFleet } from '../components/DeployAgents';
+import { CoverageCard } from '../components/Coverage';
 import { useLive, fleetAverage, fleetSeries } from '../live';
 import { useRange, RANGES, go } from '../store';
 
@@ -89,6 +90,7 @@ export default function Dashboard() {
 
       {!DEMO && !machines.length && <Card style={{ marginBottom: 16 }}><EmptyFleet what="données du tableau de bord" /></Card>}
       <div className="grid g-12">
+        <CoverageCard />
         {/* ------------------------------------------------ Agents summary */}
         <Card className="c-4" title="Résumé des agents" right={<button className="btn ghost sm" onClick={go('machines')}>Agents<ChevronRight size={14} /></button>}>
           <div className="row" style={{ gap: 22 }}>

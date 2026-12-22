@@ -1,7 +1,8 @@
 // Assistant de première connexion, en plein écran : animation du logo, puis une étape par page,
 // chacune pouvant être passée. Remplace l'ancien onglet « Démarrage ».
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Copy, Loader2, Lock, Radar, ShieldCheck, Sun, Moon, Monitor, Globe, CornerUpLeft, SkipForward } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Copy, Loader2, Lock, Radar, ShieldCheck, Sun, Moon, Monitor, Globe, CornerUpLeft, SkipForward, Timer } from 'lucide-react';
+import { useCoverage } from '../data/coverage';
 import { SygnxLogo, Segmented, Ring, BrandIcon } from './ui';
 import { ThemePreview } from './ThemePreview';
 import { scoreColor } from './meta';
@@ -257,16 +258,31 @@ function DemoIdpStep({ o }: { o: Onb }) {
 
 function ScanStep({ o, goAgent }: { o: Onb; goAgent: () => void }) {
   const open = useOpenFindings();
-  const findings = open;
   const [scanning, setScanning] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const run = () => {
     setScanning(true);
     record({ category: 'scan', action: 'Premier scan lancé (assistant de configuration)', result: 'info', command: 'sygnx scan run --profile baseline --all-agents' });
     if (!DEMO) {
-      // Espace réel : chaque agent reçoit une tâche « refresh » (inventaire et contrôles complets), résultat à la remontée suivante.
-      void Promise.allSettled(machines.map(m => api(`/api/agents/${m.id}/jobs`, { body: { action: 'refresh' } })))
-        .then(() => new Promise(r => setTimeout(r, 35_000))).then(() => refresh())
-        .then(() => { setScanning(false); setOnb({ scan: true }); record({ category: 'onboarding', action: 'Premier scan terminé', changes: [`${findings.length} constat(s)`] }); toast('Analyse terminée'); });
+      // Espace réel : chaque agent reçoit une tâche « refresh » (inventaire et contrôles complets). On suit chaque tâche
+      // jusqu'à son compte rendu (3 min au plus : un agent éteint ne bloque pas l'assistant).
+      void (async () => {
+        const sent = await Promise.allSettled(machines.map(m => api<{ id: string }>(`/api/agents/${m.id}/jobs`, { body: { action: 'refresh' } })));
+        const ids = sent.flatMap(r => (r.status === 'fulfilled' ? [r.value.id] : []));
+        setProgress({ done: 0, total: ids.length });
+        const end = Date.now() + 180_000;
+        let pending = ids;
+        while (pending.length && Date.now() < end) {
+          await new Promise(r => setTimeout(r, 3000));
+          const st = await Promise.allSettled(pending.map(id => api<{ status: string }>(`/api/jobs/${id}`)));
+          pending = pending.filter((_, i) => { const r = st[i]; return r.status !== 'fulfilled' || !['done', 'failed'].includes(r.value.status); });
+          setProgress({ done: ids.length - pending.length, total: ids.length });
+        }
+        await refresh();
+        setScanning(false); setProgress(null); setOnb({ scan: true });
+        record({ category: 'onboarding', action: 'Premier scan terminé', changes: [`${ids.length - pending.length} machine(s) sur ${ids.length} ont répondu`] });
+        toast(pending.length ? `${pending.length} machine(s) n'ont pas encore répondu : leurs résultats arriveront à la prochaine remontée` : 'Analyse terminée', pending.length ? 'info' : 'good');
+      })();
       return;
     }
     setTimeout(() => { setScanning(false); setOnb({ scan: true }); record({ category: 'onboarding', action: 'Premier scan terminé', changes: [`${open.length} point(s) à corriger`] }); toast('Scan terminé'); }, 2600);
@@ -277,6 +293,7 @@ function ScanStep({ o, goAgent }: { o: Onb; goAgent: () => void }) {
     <button className="btn primary lg" disabled={!o.agent || scanning || o.scan} onClick={run}>
       {scanning ? <><Loader2 size={16} className="spin" />Analyse en cours…</> : o.scan ? <><Check size={16} />Scan terminé</> : <><Radar size={16} />Lancer le scan</>}</button>
     {scanning && <div className="setup-scanbar"><i /></div>}
+    {scanning && progress && <div className="setup-note">{progress.done} machine(s) sur {progress.total} ont rendu compte…</div>}
     {!o.agent && <div className="setup-note">Il faut au moins un agent pour lancer un scan. <button className="link" onClick={goAgent}><CornerUpLeft size={13} />Installer un agent</button> ou passez cette étape.</div>}
     {o.scan && <div className="onb-ok"><Check size={15} /><b>{open.length}</b> point(s) à corriger trouvés</div>}
   </>;
@@ -286,6 +303,7 @@ function ScoreStep({ skipped, complete, goTo, finish }: { skipped: SetupStep[]; 
   const open = useOpenFindings();
   const score = scoreOf(open);
   const actions = [...open].sort((a, b) => b.impact - a.impact).slice(0, 4);
+  const cov = useCoverage();
   const todo = SETUP_STEPS.slice(0, -1).filter(k => skipped.includes(k) || !complete[k]);
   return <>
     <h1>{complete.scan ? 'Votre espace est prêt' : 'Presque terminé'}</h1>
@@ -300,6 +318,11 @@ function ScoreStep({ skipped, complete, goTo, finish }: { skipped: SetupStep[]; 
         <li><button onClick={() => finish('exposure')}><span className="grow">Vérifier ce que votre domaine expose sur Internet</span><Globe size={14} /><ArrowRight size={14} /></button></li>
       </ol>
     </>}
+    {cov && !DEMO && <div className="setup-note">
+      {cov.milestones.minutesToValue !== null && <div className="row" style={{ gap: 6, marginBottom: 6 }}><Timer size={14} /><b>Première valeur en {cov.milestones.minutesToValue} min</b><span className="faint">(du compte créé aux premiers constats)</span></div>}
+      <div><b>Couverture : {cov.score} %</b>{cov.gaps.length ? ' · à compléter ensuite :' : ' · aucun angle mort détecté'}</div>
+      {cov.gaps.slice(0, 3).map(g => <div key={g.id} className="faint" style={{ fontSize: 13 }}>· {g.label} : {g.fix}</div>)}
+    </div>}
     {todo.length > 0 && (
       <div className="setup-todo">
         <b>Étapes à reprendre</b>

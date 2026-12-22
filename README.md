@@ -157,6 +157,14 @@ groupes autorisés obligatoires) et le rôle administrateur suivre un groupe de 
 restent l'accès de secours. Les actions sensibles se confirment toujours par un code TOTP Sygnx, que chaque
 compte SSO active une fois.
 
+### Couverture
+
+La vue d'ensemble affiche ce que Sygnx voit réellement : sept domaines pondérés (postes et serveurs,
+vulnérabilités, authentifications, activité des processus, réseau, identités cloud, exposition Internet), mesurés sur
+les données reçues ces 7 derniers jours et non sur ce qui est configuré. Chaque angle mort est accompagné de l'action
+qui le comble. Le temps écoulé entre la création du compte et les premiers constats est affiché (« première valeur en
+N min »).
+
 ### Scellement des journaux et RGPD
 
 Chaque jour terminé reçoit une empreinte SHA-256 chaînée de toutes ses lignes (alertes et autres événements). Ces
@@ -268,7 +276,7 @@ deploy/              nginx.conf, sygnx.service
 - [x] Tests automatisés et intégration continue
 - [x] Mode crise NIS2 (article 23) et dossiers de preuves signés Ed25519, vérifiables hors ligne
 - [x] Suite d'attaques de bout en bout et fuzzing de toutes les routes à chaque envoi
-- [ ] Assistant « première valeur en moins de 10 minutes » et indicateur de couverture
+- [x] Assistant « première valeur en moins de 10 minutes » (chronométré) et indicateur de couverture mesuré sur les données reçues
 - [x] Sauvegarde et restauration en un clic
 - [ ] Paquets signés (.deb, .rpm, .msi), image GHCR, SBOM et signature cosign des publications
 - [x] Pays et réputation des adresses IP (bases téléchargées, consultation locale)

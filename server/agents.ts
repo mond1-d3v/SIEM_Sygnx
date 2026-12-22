@@ -8,6 +8,7 @@ import { confirmOtp, requireUser } from './auth.ts';
 import { CHECKS, IMPACT, portChecks, type Level } from './rules.ts';
 import { insertEvents, type NewEvent } from './events.ts';
 import { agentHashes } from './agentfiles.ts';
+import { milestone } from './coverage.ts';
 
 const HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$/;
 const IPV4_RE = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
@@ -158,6 +159,8 @@ export function registerAgentRoutes() {
           .run(N(jr.exitCode, -1e6, 1e6) === 0 ? 'done' : 'failed', N(jr.exitCode, -1e6, 1e6) ?? -1, S(jr.output, 20_000) ?? '', now, S(jr.id, 40) ?? '', a.id);
       }
     });
+    milestone('report', now);
+    if (checks.length) milestone('findings', now);
     const queued = db.prepare("SELECT id, action, dry_run AS dry FROM jobs WHERE agent_id = ? AND status = 'queued' ORDER BY created_at LIMIT 5").all(a.id) as { id: string; action: string; dry: number }[];
     // Changements d'identité un par un : le suivant part quand l'agent a rendu compte du précédent.
     let identityBusy = !!db.prepare("SELECT 1 FROM jobs WHERE agent_id = ? AND status = 'sent' AND action LIKE 'set-%'").get(a.id);
