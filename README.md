@@ -5,7 +5,7 @@
 <p align="center">
 <a href="https://github.com/mond1-d3v/SIEM_Sygnx/actions/workflows/tests.yml"><img src="https://github.com/mond1-d3v/SIEM_Sygnx/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-FSL--1.1--ALv2-blue" alt="Licence FSL-1.1-ALv2"></a>
-<img src="https://img.shields.io/badge/version-1.2.1-informational" alt="Version 1.2.1">
+<img src="https://img.shields.io/badge/version-1.3.0-informational" alt="Version 1.3.0">
 <img src="https://img.shields.io/badge/node-%E2%89%A5%2022-339933" alt="Node 22 ou plus">
 </p>
 
@@ -14,11 +14,35 @@ détecte ce qui compte pour une PME (force brute, accès RDP depuis Internet, su
 antivirus désactivé…) et **explique chaque alerte en clair** : ce qui s'est passé, ce que ça change pour vous,
 quoi faire, la commande exacte et comment vérifier que c'est réglé. Vos journaux restent chez vous.
 
-> **Statut : 1.2.1, programme pilote.** Le cœur (collecte, détection, recherche, incidents, score, conformité)
+> **Statut : 1.3.0, programme pilote.** Le cœur (collecte, détection, recherche, incidents, score, conformité)
 > fonctionne et est testé ; les réglages qui ne font encore rien sont marqués « Prévu » dans la démo et absents
 > de l'espace réel. Sygnx n'a pas encore été audité par un tiers : voir [SECURITY.md](SECURITY.md).
 
 ![Vue d'ensemble](docs/screenshots/02-overview.png)
+
+## Ce que les autres SIEM ne font pas : le mode crise NIS2
+
+Un incident grave tombe un vendredi soir. NIS2 vous donne **24 h** pour l'alerte précoce, **72 h** pour la
+notification, **un mois** pour le rapport final, et un auditeur vous demandera plus tard de prouver ce qui
+s'est passé. Sygnx s'en charge :
+
+1. **Qualifier en 30 secondes.** Dans la fiche de l'incident, deux questions (article 23 §3). Si l'incident est
+   important, Sygnx fige l'heure de prise de connaissance et lance le chrono légal.
+2. **Rapports pré-remplis.** Alerte précoce, notification, rapport final : en PDF à votre en-tête, avec les
+   indicateurs de compromission, les machines touchées et la chronologie tirés de Sygnx. Ce qui manque est
+   signalé « À compléter ».
+3. **Personne n'oublie l'échéance.** Compte à rebours dans la console, relances sur Slack, Teams ou e-mail 6 h
+   et 1 h avant, puis en cas de retard. Chaque envoi est consigné avec la référence de l'autorité.
+4. **Des preuves qu'on ne peut pas trafiquer.** Un clic exporte un **dossier signé en Ed25519** : incident,
+   alertes, chronologie, déclaration et journal d'audit. Votre auditeur ou votre assureur le vérifie **sans
+   Sygnx**, dans son navigateur ou avec un script de 40 lignes :
+
+```console
+$ node scripts/verify-evidence.mjs preuves-incident-12.sygnx.json B73F-1FA0-8EC8-701A-C442-E9D6-F079-C968
+✓ AUTHENTIQUE : contenu intact et signature Ed25519 valide
+```
+
+![Mode crise NIS2](docs/screenshots/25-nis2-incident.png)
 
 ## Pour qui
 
@@ -36,10 +60,11 @@ quoi faire, la commande exacte et comment vérifier que c'est réglé. Vos journ
 | **Recherche** | Côté serveur sur tout l'historique : `host:dc01 level>=10 source.ip:203.0.113.5 "mot de passe" -user:svc_*`, index plein texte SQLite FTS5, alias ECS, pagination, histogramme, export CSV. |
 | **Cartographie** | Plan du parc construit à partir des agents (une zone par site), modifiable à la souris ; machines avec incident ouvert cerclées de rouge, machines hors ligne grisées, liste de ce qui est à regarder en premier. |
 | **Incidents** | Alertes regroupées par machine et technique MITRE ATT&CK : statut, responsable, commentaires, chronologie, export Markdown ; chaque changement entre dans le journal d'audit chaîné. |
+| **Crise NIS2** | Qualification article 23, chrono 24 h · 72 h · 1 mois, rapports pré-remplis (PDF/Markdown), suivi des envois, relances avant échéance, dossiers de preuves signés Ed25519 vérifiables hors ligne. |
 | **En clair** | Pour chaque règle : ce qui s'est passé, pour vous, quoi faire, commande, comment vérifier. |
 | **Posture** | Score /100 vérifié par l'agent, mises à jour de sécurité en attente (KB, CVE, paquets) enrichies CISA KEV, EPSS et CVSS NVD, audit Active Directory, exposition externe d'un domaine **dont la propriété est prouvée**. |
 | **Conformité** | NIS2, hygiène ANSSI, ISO 27001, DORA (référentiels activables), rapport de direction, documents à l'en-tête de l'organisation. |
-| **Plateforme** | MFA TOTP obligatoire, journal d'audit chaîné SHA-256 protégé par déclencheurs, secrets chiffrés AES-256-GCM, CSP stricte avec Trusted Types, aucune télémétrie. |
+| **Plateforme** | MFA TOTP obligatoire, journal d'audit chaîné SHA-256 protégé par déclencheurs, secrets chiffrés AES-256-GCM, CSP stricte avec Trusted Types, aucune télémétrie. Chaque version est attaquée par une suite de tests de bout en bout (routes sans session, CSRF, injections, escalade de privilèges, fuzzing) : voir [SECURITY.md](SECURITY.md). |
 
 La **démo** (« Essayer la démo » sur l'écran de connexion) montre l'ensemble avec des données fictives et ne
 contacte jamais le serveur. L'**espace réel** part vide et ne montre que ce que vos sources remontent.
@@ -165,11 +190,13 @@ deploy/              nginx.conf, sygnx.service
 
 - [x] Détection multi-règles, corrélation, recherche serveur, incidents, explications en clair
 - [x] Tests automatisés et intégration continue
+- [x] Mode crise NIS2 (article 23) et dossiers de preuves signés Ed25519, vérifiables hors ligne
+- [x] Suite d'attaques de bout en bout et fuzzing de toutes les routes à chaque envoi
 - [ ] Assistant « première valeur en moins de 10 minutes » et indicateur de couverture
 - [ ] Sauvegarde et restauration en un clic
 - [ ] Paquets signés (.deb, .rpm, .msi), image GHCR, SBOM et signature cosign des publications
 - [ ] Règles Sigma, normalisation ECS complète, GeoIP
-- [ ] Dossier de preuves NIS2 signé et horodaté, rapport hebdomadaire par e-mail
+- [ ] Horodatage qualifié (RFC 3161) des dossiers de preuves, rapport hebdomadaire par e-mail
 - [ ] SSO OIDC (Microsoft Entra ID d'abord)
 - [ ] Multi-organisation pour les prestataires
 - [ ] Audit de sécurité indépendant
@@ -200,6 +227,9 @@ Sygnx is a self-hosted SIEM for small and mid-sized companies without a security
 server collects logs from Linux and Windows agents, syslog devices, Winlogbeat and 22 SaaS/cloud APIs; detects
 SME-relevant threats with multi-rule matching and stateful correlation (thresholds, distinct counts, sequences);
 provides server-side full-text search and incident management; and explains every alert in plain language with
-the exact remediation command. Logs stay on your network and there is no telemetry. Install with
+the exact remediation command. Its **NIS2 crisis mode** (Article 23) qualifies an incident in two questions, runs
+the legal clock (early warning 24 h, notification 72 h, final report one month), pre-fills each report, reminds the
+team before every deadline, and exports **Ed25519-signed evidence packs** that an auditor can verify offline with a
+40-line, dependency-free script. Logs stay on your network and there is no telemetry. Install with
 `docker compose up -d`; run the tests with `npm test`. The interface is in French. Licensed under FSL-1.1-ALv2,
 which converts to Apache 2.0 two years after each release.

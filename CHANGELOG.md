@@ -2,6 +2,44 @@
 
 Numérotation `vX.Y.Z` : Z = mise à jour mineure, Y = mise à jour majeure, X = refonte complète.
 
+## v1.3.0 — 22/12/2026
+
+**Mode crise NIS2 (article 23)**
+- Qualification d'un incident en 30 secondes (critères de l'article 23 §3) depuis sa fiche. Déclaré « important »,
+  il lance le chrono légal : alerte précoce sous 24 h, notification sous 72 h, rapport final un mois après la
+  notification. La date de prise de connaissance est figée (les échéances en dépendent).
+- Rapports pré-remplis pour chaque étape (PDF à l'en-tête de l'organisation, ou Markdown) : description,
+  indicateurs de compromission, systèmes touchés, chronologie extraite de Sygnx, mesures prises ; les champs
+  manquants sont signalés « À compléter ».
+- Suivi des envois (date, référence attribuée par l'autorité), étapes dans l'ordre, clôture au rapport final.
+- Relances automatiques sur les canaux de notification (Slack, Teams, e-mail…) 6 h et 1 h avant chaque échéance,
+  puis en cas de retard. Compte à rebours permanent dans la barre de la console.
+- Nouvelle page « Crise NIS2 · art. 23 » : toutes les déclarations et leurs échéances.
+
+**Dossiers de preuves signés**
+- Export d'un incident en dossier JSON signé en Ed25519 (clé propre à l'installation, chiffrée au repos) :
+  incident, alertes (empreinte SHA-256 de chacune), chronologie, déclaration NIS2, entrées du journal d'audit
+  liées et état de la chaîne d'audit.
+- Vérifiable sans Sygnx : dans le navigateur (page Crise NIS2, rien n'est envoyé) ou avec
+  `scripts/verify-evidence.mjs` (Node, sans dépendance ni réseau). Empreinte de la clé à communiquer aux auditeurs.
+
+**Sécurité**
+- Nouvelle suite d'attaques de bout en bout sur le vrai serveur (`test/http.e2e.test.ts`) : les 116 routes sans
+  session, CSRF, origine étrangère, traversée de chemins, injections SQL et FTS, corps géants, force brute,
+  escalade de privilèges, falsification des dossiers de preuves, et fuzzing de toutes les routes authentifiées.
+- Corrigé : une recherche contenant un octet NUL provoquait une erreur interne (500) ; les erreurs de syntaxe
+  plein texte renvoient désormais 400.
+- Corrigé : les webhooks entrants lisaient jusqu'à 8 Mo de corps avant de vérifier l'authentification ; une
+  requête sans jeton ni signature est désormais refusée immédiatement, avec une limite par adresse.
+- Intégration continue : audit des dépendances (`npm audit`) à chaque envoi.
+
+**Interface**
+- Charte resserrée : un seul bleu d'accent, neutres ardoise, couleur réservée aux états ; plus de dégradés
+  décoratifs ni de halos ; séries de graphiques en nuances de bleu.
+- Produits sans logo officiel : monogramme neutre au lieu d'une tuile en dégradé.
+- Démo : chiffres des agents identiques partout (vue d'ensemble, menu, Agents & actifs) ; identifiants des
+  machines corrigés (affichaient « 000 ») ; noms de machines sur une ligne.
+
 ## v1.2.1 — 17/12/2026
 
 - Cartographie de retour dans l'espace réel : machines remontées par les agents, une zone par site, et

@@ -15,7 +15,8 @@ signaler une faille, ce qui protège la plateforme aujourd'hui, et ce qui reste 
 
 | Version | Correctifs de sécurité |
 |---|---|
-| 1.2.x | Oui |
+| 1.3.x | Oui |
+| 1.2.x | Oui, jusqu'au 30/06/2027 |
 | < 1.2 | Non : mettez à jour |
 
 ## Protections en place
@@ -34,7 +35,10 @@ Chaque point ci-dessous est dans le code ; ceux marqués ✓ sont aussi couverts
 - Secrets des connecteurs, clés et certificats chiffrés en AES-256-GCM ✓ ; dossier de données en droits 700.
 - Journal d'audit chaîné par SHA-256 ; des déclencheurs SQLite refusent toute modification ou suppression, et la
   vérification détecte une entrée altérée ✓.
-- Requêtes SQL toujours paramétrées, y compris celles du langage de recherche ✓.
+- Requêtes SQL toujours paramétrées, y compris celles du langage de recherche ✓ ; caractères de contrôle retirés
+  des recherches, erreurs de syntaxe plein texte renvoyées en 400 ✓.
+- Dossiers de preuves signés en Ed25519 ; clé privée chiffrée au repos, jamais exportée ; toute altération du
+  contenu ou de son empreinte est détectée, y compris par le vérificateur autonome ✓.
 
 **Console** (`security-headers.ts`)
 - CSP stricte (`default-src 'none'`, aucun script ni style en ligne) avec Trusted Types, `frame-ancestors 'none'`,
@@ -54,10 +58,21 @@ Chaque point ci-dessous est dans le code ; ceux marqués ✓ sont aussi couverts
   TXT ou fichier `.well-known`), après une attestation d'autorisation enregistrée dans le journal.
 - Expressions régulières des règles personnalisées vérifiées contre le ReDoS.
 
+**Tests d'attaque de bout en bout** (`test/http.e2e.test.ts`, sur le vrai serveur, base jetable) ✓
+- Chacune des routes privées refuse une requête sans session (401) ; chaque route d'administration refuse un
+  compte « utilisateur » (403), repérées automatiquement dans le code.
+- Jeton anti-CSRF manquant ou faux, origine étrangère, cookie de session forgé : refusés.
+- Traversée de chemins (`..`, encodages `%2e`, `%5c`), corps non JSON (415), géants (413) ou invalides (400).
+- Injections SQL et FTS, octet NUL, identifiants malformés : jamais d'erreur interne.
+- Webhooks entrants sans jeton ni signature : refusés avant toute lecture du corps.
+- Fuzzing de toutes les routes authentifiées (pollution de prototype, types inattendus, chaînes géantes, URL
+  internes) : aucune erreur 500, aucune escalade de rôle.
+- Force brute sur la connexion limitée (429).
+
 **Chaîne d'approvisionnement**
 - Serveur sans aucune dépendance npm à l'exécution (Node et `node:sqlite` uniquement).
 - `.npmrc` : `ignore-scripts=true` et `save-exact=true` ; installation avec `npm ci`.
-- Intégration continue : tests, typecheck, lint, build, construction Docker et démarrage « healthy ».
+- Intégration continue : audit des dépendances, tests, typecheck, lint, build, construction Docker et démarrage « healthy ».
 
 ## Modèle de menace de l'agent
 

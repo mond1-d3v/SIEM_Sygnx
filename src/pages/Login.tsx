@@ -90,7 +90,7 @@ export default function Login({ onLogin, onDemo, serverDown }: { onLogin: (user:
         <SygnxLogo height={60} baseline />
         <div style={{ maxWidth: 520 }}>
           <div style={{ fontSize: 40, fontWeight: 750, letterSpacing: '-.035em', lineHeight: 1.1, color: '#fff' }}>Voyez tout.<br />Corrigez vite.<br /><span style={{ background: 'linear-gradient(90deg,#3b82f6,#93c5fd)', WebkitBackgroundClip: 'text', color: 'transparent' }}>Prouvez-le.</span></div>
-          <p style={{ color: '#94a3b8', fontSize: 15, marginTop: 18 }}>Supervision SIEM, score de sécurité, correctifs en un clic et traçabilité complète — pour toute votre infrastructure, sur site et dans le cloud.</p>
+          <p style={{ color: '#94a3b8', fontSize: 15, marginTop: 18 }}>Le SIEM des PME soumises à NIS2 : chaque alerte expliquée en clair, le chrono de déclaration 24 h · 72 h · 1 mois avec rapports pré-remplis, et des preuves signées que votre auditeur vérifie sans vous.</p>
           <div className="login-cta">
             <button type="button" className="btn primary" onClick={() => onDemo('overview')}><PlayCircle size={16} />Essayer la démo, sans inscription</button>
             <button type="button" className="btn" onClick={() => onDemo('exposure')}><Globe size={16} />Diagnostic gratuit de mon domaine</button>
