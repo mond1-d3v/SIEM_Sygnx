@@ -68,8 +68,17 @@ const P: Pattern[] = [
 ];
 const BY_LEVEL: Record<Level, number> = { critical: 12, error: 7, warning: 5, info: 3, debug: 1 };
 
+// Règles appliquées APRÈS l'enrichissement (pays et réputation des adresses, geoip.ts).
+const PE: Pattern[] = [
+  { test: (_, __, f) => !!f.dst_reputation, rule: { id: 'SX-90012', level: 12, mitre: 'T1071', tactic: 'Commande et contrôle', title: 'Communication avec une adresse malveillante connue (serveur de commande, botnet)' } },
+  { test: (_, __, f) => !!f.src_reputation, rule: { id: 'SX-90011', level: 6, mitre: 'T1595', tactic: 'Reconnaissance', title: 'Activité depuis une adresse malveillante connue' } },
+];
+let enricher: ((f: F) => void) | null = null;
+/** Branché par geoip.ts : ajoute src_country / src_reputation (et dst_*) aux champs avant les règles PE. */
+export function setEnricher(fn: (f: F) => void) { enricher = fn; }
+
 /** Règles intégrées (liste affichée dans Paramètres › Règles & alertes). */
-export const BUILTIN_RULES = P.map(p => p.rule);
+export const BUILTIN_RULES = [...P, ...PE].map(p => p.rule);
 
 // ---------------------------------------------------------------- Personnalisation (Paramètres › Règles & alertes)
 export interface CustomRule { id: string; title: string; level: number; mitre?: string; tactic?: string; source?: RegExp; msg?: RegExp; field?: string; fieldRe?: RegExp }
@@ -128,6 +137,16 @@ export function classify(msg: string, source: string, level: Level, fields: Reco
     found.push({ id: fr || `SX-L${lv}`, level: lv, mitre: fm || undefined });
   }
   const out = { ...extracted, ...rest };
+  // 4. Enrichissement (pays, réputation) puis règles qui en dépendent.
+  if (enricher) {
+    try { enricher(out); } catch { /* un enrichissement en échec ne doit jamais bloquer la collecte */ }
+    for (const p of PE) {
+      if (disabled.has(p.rule.id) || !p.test(msg, source, out)) continue;
+      hits.set(p.rule.id, (hits.get(p.rule.id) ?? 0) + 1);
+      const lv = overrides.get(p.rule.id);
+      found.push(lv === undefined ? p.rule : { ...p.rule, level: lv });
+    }
+  }
   if (!found.length) { const r = { id: `SX-L${BY_LEVEL[level]}`, level: BY_LEVEL[level] }; return { rule: r, rules: [r], fields: out }; }
   // Tri stable par gravité décroissante : à égalité, l'ordre de déclaration (organisation d'abord) est conservé.
   const rules = found.map((r, i) => ({ r, i })).sort((a, b) => b.r.level - a.r.level || a.i - b.i).map(x => x.r);

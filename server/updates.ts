@@ -18,6 +18,7 @@ import { audit } from './audit.ts';
 import { allow } from './security.ts';
 import { trivyStatus, resetTrivy, run as trivyRun, cacheDir } from './trivy.ts';
 import { feedsInfo, refreshFeeds } from './vulns.ts';
+import { geoStatus, updateCountry, updateReputation, ENABLED as GEO_ON } from './geoip.ts';
 
 const UA = { 'user-agent': `Sygnx/${VERSION} (+update check)`, accept: 'application/vnd.github+json' };
 const VER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]{1,40})?$/;
@@ -159,7 +160,8 @@ async function readTrivyDb() {
 // ---------------------------------------------------------------- Tâches de mise à jour
 interface Job { running: boolean; step: string; by: string; startedAt: number; finishedAt?: number; error?: string; result?: string }
 const jobs = new Map<string, Job>();
-const TOOLS = ['trivy', 'trivy-db', 'feeds'] as const;
+const TOOLS = ['trivy', 'trivy-db', 'feeds', 'geo'] as const;
+const LABEL: Record<string, string> = { trivy: 'Trivy', 'trivy-db': 'base de vulnérabilités Trivy', feeds: 'flux CISA KEV / FIRST EPSS', geo: 'bases GeoIP et réputation IP' };
 type ToolId = typeof TOOLS[number];
 
 async function toolsList() {
@@ -179,18 +181,29 @@ async function toolsList() {
       { id: 'feeds', name: 'Flux CISA KEV et FIRST EPSS', vendor: 'CISA · FIRST', role: 'Failles activement exploitées et probabilité d\'exploitation', installed: feedsAt ? new Date(feedsAt).toISOString() : null,
         latest: null, updateAvailable: !feedsAt || Date.now() - feedsAt > 24 * 3_600_000, canUpdate: true,
         detail: `${f.kev} failles KEV · ${f.epss.toLocaleString('fr-FR')} scores EPSS · mise à jour automatique toutes les 6 h`, job: jobs.get('feeds') ?? null },
+      geoTool(),
     ],
   };
+}
+
+function geoTool() {
+  const g = geoStatus();
+  const at = Math.min(g.countryAt ?? 0, g.reputationAt ?? 0);
+  const lists = g.lists.map(l => `${l.name} (${l.entries.toLocaleString('fr-FR')})`).join(' · ');
+  return { id: 'geo', name: 'Pays et réputation des adresses IP', vendor: 'DB-IP Lite (CC BY 4.0) · Spamhaus DROP · abuse.ch · Emerging Threats', role: 'Pays d\'origine et adresses malveillantes connues, ajoutés à chaque journal (consultation locale, aucune adresse envoyée)', installed: at ? new Date(at).toISOString() : null,
+    latest: null, updateAvailable: GEO_ON && (!g.countryAt || !g.reputationAt || Date.now() - (g.reputationAt ?? 0) > 36 * 3_600_000), canUpdate: GEO_ON,
+    detail: !GEO_ON ? 'Désactivé (SYGNX_GEOIP=0) : déposez les fichiers dans le dossier de données « geo » pour un serveur sans Internet' : `${g.ranges ? `${g.ranges.toLocaleString('fr-FR')} plages pays` : 'Base de pays absente'} · ${lists || 'aucune liste de réputation'} · réputation chaque jour, pays chaque mois · IP Geolocation by DB-IP (db-ip.com)`, job: jobs.get('geo') ?? null };
 }
 
 async function runJob(id: ToolId, login: string, ip: string) {
   const job: Job = { running: true, step: 'Démarrage', by: login, startedAt: Date.now() };
   jobs.set(id, job);
   const step = (s: string) => { job.step = s; };
-  const label = id === 'trivy' ? 'Trivy' : id === 'trivy-db' ? 'Base de vulnérabilités Trivy' : 'Flux CISA KEV / FIRST EPSS';
+  const label = LABEL[id][0].toUpperCase() + LABEL[id].slice(1);
   try {
     if (id === 'trivy') { const before = trivyStatus().version || 'absent'; const v = await updateTrivy(step); job.result = `${before} → ${v}`; }
     else if (id === 'trivy-db') { step('Téléchargement de la base'); const r = await trivyRun(['image', '--download-db-only', '--cache-dir', cacheDir], 15 * 60_000); if (r.code !== 0) throw new Error(r.err.split('\n').filter(Boolean).pop()?.slice(0, 200) || 'Échec'); await readTrivyDb(); job.result = dbInfo?.updatedAt ? `base du ${new Date(dbInfo.updatedAt).toLocaleString('fr-FR')}` : 'à jour'; }
+    else if (id === 'geo') { step('Listes de réputation'); const errs = await updateReputation(); step('Base de pays'); const m = await updateCountry(); const g = geoStatus(); job.result = `pays ${m} · ${g.lists.reduce((a, l) => a + l.entries, 0)} blocs malveillants${errs.length ? ` · ${errs.length} liste(s) indisponible(s)` : ''}`; }
     else { step('Téléchargement des flux'); await refreshFeeds(true); const f = feedsInfo(); job.result = `${f.kev} KEV · ${f.epss} EPSS`; }
     audit({ login, ip, category: 'integration', action: `Mise à jour terminée : ${label}`, target: job.result, result: 'success' });
   } catch (e) {
@@ -222,7 +235,7 @@ export function registerUpdateRoutes() {
     if (b.confirm !== true) throw new HttpError(400, 'confirmation_requise');
     if (jobs.get(id)?.running) throw new HttpError(409, 'maj_en_cours');
     if (!allow(`tupdate:${s.user.login}`, 10, 60_000)) throw new HttpError(429, 'trop_de_tentatives');
-    audit({ login: s.user.login, ip: c.ip, category: 'integration', action: `Mise à jour lancée (confirmée) : ${id === 'trivy' ? 'Trivy' : id === 'trivy-db' ? 'base de vulnérabilités Trivy' : 'flux CISA KEV / FIRST EPSS'}`, result: 'info' });
+    audit({ login: s.user.login, ip: c.ip, category: 'integration', action: `Mise à jour lancée (confirmée) : ${LABEL[id]}`, result: 'info' });
     void runJob(id, s.user.login, c.ip);
     return { started: true };
   });

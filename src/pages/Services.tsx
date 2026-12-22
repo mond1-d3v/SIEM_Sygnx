@@ -26,6 +26,7 @@ const DEMO_TOOLS: Tool[] = [
   { id: 'trivy', name: 'Trivy', vendor: 'Aqua Security (open source)', role: 'Analyse des images de conteneurs et des fichiers IaC', installed: '0.0.1', latest: '0.0.2', updateAvailable: true, canUpdate: true, detail: 'Démo : versions fictives', job: null },
   { id: 'trivy-db', name: 'Base de vulnérabilités Trivy', vendor: 'Aqua Security (trivy-db)', role: 'Données utilisées pour les analyses d\'images', installed: '2026-01-01T00:00:00Z', latest: null, updateAvailable: false, canUpdate: true, detail: 'Démo : dates fictives', job: null },
   { id: 'feeds', name: 'Flux CISA KEV et FIRST EPSS', vendor: 'CISA · FIRST', role: 'Failles activement exploitées et probabilité d\'exploitation', installed: '2026-01-01T00:00:00Z', latest: null, updateAvailable: true, canUpdate: true, detail: 'Démo : aucune donnée réelle', job: null },
+  { id: 'geo', name: 'Pays et réputation des adresses IP', vendor: 'DB-IP Lite (CC BY 4.0) · Spamhaus DROP · abuse.ch · Emerging Threats', role: 'Pays d\'origine et adresses malveillantes connues, ajoutés à chaque journal', installed: '2026-01-01T00:00:00Z', latest: null, updateAvailable: false, canUpdate: true, detail: 'Démo : aucune donnée réelle', job: null },
 ];
 
 export default function Services() {
@@ -111,7 +112,7 @@ export default function Services() {
                     <div className="faint" style={{ fontSize: 12, marginTop: 2 }}>{busy ? <span className="row" style={{ gap: 6 }}><Loader2 size={12} className="spin" />{t.job!.step}…</span> : t.job?.error ? <span style={{ color: 'var(--crit-ink)' }}>Dernière tentative : {t.job.error}</span> : t.detail}</div>
                   </div>
                   <div className="svc-ver"><span className="l">Installé</span><b>{t.installed ? fmt(t.installed) : 'Non installé'}</b></div>
-                  <div className="svc-ver"><span className="l">{t.id === 'trivy' ? 'Dernière version' : t.id === 'trivy-db' ? 'Prochaine publication' : 'Fréquence'}</span><b>{t.id === 'feeds' ? 'Quotidienne' : fmt(t.latest)}</b></div>
+                  <div className="svc-ver"><span className="l">{t.id === 'trivy' ? 'Dernière version' : t.id === 'trivy-db' ? 'Prochaine publication' : 'Fréquence'}</span><b>{t.id === 'feeds' || t.id === 'geo' ? 'Quotidienne' : fmt(t.latest)}</b></div>
                   <div style={{ width: 170, textAlign: 'right' }}>
                     {busy ? <button className="btn" disabled><Loader2 size={15} className="spin" />En cours…</button>
                       : t.updateAvailable ? <button className="btn primary" disabled={!admin || !t.canUpdate} onClick={() => setConfirm(t)}><Download size={15} />{t.installed ? 'Mettre à jour' : 'Installer'}</button>

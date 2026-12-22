@@ -44,7 +44,7 @@ async function req(path: string, o: { method?: string; body?: unknown; raw?: str
 
 before(async () => {
   srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
-    cwd: ROOT, env: { ...process.env, SYGNX_PORT: String(port), SYGNX_DATA: dir, SYGNX_HOST: '127.0.0.1', SYGNX_ADMIN_LOGIN: '', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: ROOT, env: { ...process.env, SYGNX_PORT: String(port), SYGNX_DATA: dir, SYGNX_HOST: '127.0.0.1', SYGNX_ADMIN_LOGIN: '', SYGNX_GEOIP: '0', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
   await new Promise<void>((ok, ko) => {
@@ -534,7 +534,7 @@ test('sauvegarde chiffrée téléchargée une fois, restauration vérifiée puis
 
   // Redémarrage (rôle de Docker / systemd) : la restauration est appliquée avant l'ouverture de la base.
   srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
-    cwd: ROOT, env: { ...process.env, SYGNX_PORT: String(port), SYGNX_DATA: dir, SYGNX_HOST: '127.0.0.1', SYGNX_ADMIN_LOGIN: '', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: ROOT, env: { ...process.env, SYGNX_PORT: String(port), SYGNX_DATA: dir, SYGNX_HOST: '127.0.0.1', SYGNX_ADMIN_LOGIN: '', SYGNX_GEOIP: '0', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   for (let i = 0; i < 100; i++) { try { if ((await fetch(base + '/healthz')).ok) break; } catch { /* pas encore prêt */ } await new Promise(r => setTimeout(r, 200)); }
   const access = await req('/api/access/users');

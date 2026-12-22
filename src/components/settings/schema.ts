@@ -102,7 +102,6 @@ const ALL_SECTIONS: { grp: string; items: Section[] }[] = [
       { title: 'Corrélation', fields: [
         { k: 'dedup', label: 'Fenêtre de déduplication', desc: 'Les alertes identiques sont regroupées', type: 'number', unit: 's', min: 0, max: 3600, def: 120 },
         { k: 'mitre', label: 'Associer les techniques MITRE ATT&CK', type: 'toggle', def: true },
-        { k: 'geo', label: 'Enrichissement GeoIP et réputation des IP', type: 'toggle', def: true, planned: true },
       ] },
       { title: 'Jeux de règles', fields: [
         { k: 'rsCore', label: 'Règles Sygnx (cœur)', type: 'toggle', def: true, locked: 'Toujours actives' },
@@ -252,7 +251,6 @@ export const ALL = SECTIONS.flatMap(g => g.items);
 export const ROADMAP: { t: string; d: string }[] = [
   { t: 'Authentification unique (SSO)', d: 'OpenID Connect avec Microsoft Entra ID en priorité, puis SAML.' },
   { t: 'Règles Sigma', d: 'Chargement des règles communautaires SigmaHQ, compilées vers le moteur Sygnx.' },
-  { t: 'Enrichissement GeoIP et réputation des IP', d: 'Pays et réputation des adresses, à partir de bases téléchargées (aucune donnée envoyée).' },
   { t: 'Réponse active encadrée', d: "Blocage d'IP via un bouncer CrowdSec, depuis une liste blanche d'actions, avec validation humaine et trace." },
   { t: 'Archivage froid', d: 'Export compressé des événements anciens vers un stockage S3 compatible.' },
   { t: 'Pseudonymisation RGPD et scellement des journaux', d: 'Masquage des données personnelles après un délai, horodatage qualifié des journaux.' },
