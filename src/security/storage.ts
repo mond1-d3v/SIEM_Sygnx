@@ -45,8 +45,8 @@ export const isPlainObject = (v: unknown): v is Record<string, unknown> => typeo
 
 /**
  * Déconnexion : efface tout ce qui est propre à la session (sessionStorage), y compris les données de démo.
- * Les données de l'organisation (inventaire, journal, correctifs, paramètres…) restent dans localStorage :
- * en phase 2 elles seront sur le serveur.
+ * Les préférences locales restent dans localStorage ; dans l'espace réel, les données de l'organisation sont
+ * sur le serveur.
  */
 export function purgeAppStorage() {
   const store = st('session'); if (!store) return;

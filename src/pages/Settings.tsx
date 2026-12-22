@@ -2,7 +2,7 @@ import { currentUser } from '../data/remote';
 import { Delegation } from '../components/Delegation';
 import { PAGE_HELP } from '../data/help';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Search, Lock, RotateCcw, Check, Sun, Moon, Database, Copy, Plus, X, Info, Monitor, Clock3, ShieldCheck, Users } from 'lucide-react';
+import { Search, Lock, RotateCcw, Check, Sun, Moon, Database, Plus, X, Info, Monitor, Clock3, ShieldCheck, Users } from 'lucide-react';
 import { Card, Toggle, Segmented, Help } from '../components/ui';
 import { toast } from '../components/toast';
 import { record, diff } from '../activity/journal';
@@ -17,6 +17,7 @@ import { HttpsSettings } from '../components/settings/HttpsSettings';
 import { NotifySettings } from '../components/settings/NotifySettings';
 import { ComplianceSettings } from '../components/settings/ComplianceSettings';
 import { PlatformSection } from '../components/settings/PlatformSettings';
+import { ApiKeys } from '../components/settings/ApiKeys';
 
 /** Espace réel : ces onglets sont servis par le serveur (réglages réellement appliqués). */
 const SERVER_SECS = ['rules', 'retention', 'scans', 'pentest'] as const;
@@ -109,7 +110,7 @@ export default function SettingsPage() {
               <div className="set-head">
                 <div className="icon-tile lg"><sec.icon size={20} /></div>
                 <div><h2 style={{ margin: 0, fontSize: 19, letterSpacing: '-.02em' }}>{sec.label}</h2><div className="faint">{sec.desc}</div></div>
-                {!['notifs', 'https', 'compliance', 'profile'].includes(sec.id) && !serverSec(sec.id) && <button className="btn sm" style={{ marginLeft: 'auto' }} onClick={reset}><RotateCcw size={13} />Valeurs par défaut</button>}
+                {!['notifs', 'https', 'compliance', 'profile', 'api', 'users'].includes(sec.id) && !serverSec(sec.id) && <button className="btn sm" style={{ marginLeft: 'auto' }} onClick={reset}><RotateCcw size={13} />Valeurs par défaut</button>}
               </div>
               {sec.extra === 'profile' && <ProfileSettings />}
               {sec.extra === 'general' && <ThemePicker />}
@@ -216,7 +217,7 @@ function UsersRoles({ vals, set, saved }: { vals: Record<string, V>; set: (k: st
   return (
     <>
       <Card className="set-group">
-        <div className="gh row"><div><b>Comptes</b><div>{users.length} comptes · synchronisés depuis Active Directory</div></div><button className="btn sm" style={{ marginLeft: 'auto' }} onClick={() => toast('Invitation : phase 2', 'info')}><Plus size={13} />Inviter</button></div>
+        <div className="gh row"><div><b>Comptes</b><div>{users.length} comptes · synchronisés depuis Active Directory</div></div><button className="btn sm" style={{ marginLeft: 'auto' }} onClick={() => { location.hash = 'audit'; }}><Plus size={13} />Inviter</button></div>
         <div className="table-wrap"><table className="table">
           <thead><tr><th>Utilisateur</th><th>Rôle</th><th>MFA</th><th>Dernière connexion</th></tr></thead>
           <tbody>{users.map(u => (
@@ -253,18 +254,5 @@ function UsersReal() {
   );
 }
 
-function ApiKeys() {
-  return (
-    <Card className="set-group">
-      <div className="gh row"><div><b>Clés actives</b><div>Une clé n’est affichée qu’une seule fois, à sa création</div></div><button className="btn sm" style={{ marginLeft: 'auto' }} onClick={() => toast('Création de clé : phase 2', 'info')}><Plus size={13} />Nouvelle clé</button></div>
-      {[['Intégration GitLab CI', 'vgl_••••••••3f9a', 'lecture + scans', '12/03/2027'], ['Tableau de bord Grafana (lecture)', 'vgl_••••••••a71c', 'lecture seule', '02/06/2027']].map(([n, k, s, e]) => (
-        <div className="set-row" key={n} style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }}>
-          <div><div className="lb">{n}</div><div className="ds"><span className="mono">{k}</span> · {s} · expire le {e}</div></div>
-          <div className="ctl"><button className="icon-btn" aria-label="Copier l’identifiant" onClick={() => toast('Identifiant copié', 'info')}><Copy size={15} /></button><button className="btn sm danger" onClick={() => toast('Révocation : phase 2', 'info')}>Révoquer</button></div>
-        </div>
-      ))}
-    </Card>
-  );
-}
 
 

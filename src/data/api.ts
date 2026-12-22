@@ -15,6 +15,12 @@ export class ApiError extends Error {
 const MESSAGES: Record<string, string> = {
   identifiants_invalides: 'Identifiant ou mot de passe incorrect.',
   code_invalide: 'Code incorrect ou expiré.',
+  portee_invalide: 'Portée invalide : lecture seule, ou lecture et incidents.',
+  duree_invalide: 'Durée de validité invalide : de 1 à 365 jours.',
+  trop_de_cles: 'Trop de clés actives (50 au plus) : révoquez celles qui ne servent plus.',
+  cle_inconnue: 'Clé inconnue.',
+  nom_invalide: 'Nom invalide.',
+  nom_utilise: 'Ce nom est déjà utilisé.',
   ticket_expire: 'Délai dépassé : recommencez la connexion.',
   trop_de_tentatives: 'Trop de tentatives : patientez une minute.',
   mot_de_passe_faible: 'Mot de passe trop faible.',

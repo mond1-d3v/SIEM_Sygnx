@@ -3,12 +3,13 @@
 import { db, getSetting, setSetting, tx } from './db.ts';
 import { config } from './config.ts';
 import { HttpError, parseCookies, readJson, route, str, type Ctx } from './http.ts';
-import { allow, seal, unseal, DUMMY_HASH, hashPassword, newTotpSecret, otpauthUri, passwordProblem, safeEqual, sha256, token, verifyPassword, verifyTotp } from './security.ts';
+import { allow, under, seal, unseal, DUMMY_HASH, hashPassword, newTotpSecret, otpauthUri, passwordProblem, safeEqual, sha256, token, verifyPassword, verifyTotp } from './security.ts';
 import { audit } from './audit.ts';
+import { apiKeySession } from './apikeys.ts';
 import { randomInt } from 'node:crypto';
 
 export interface User { id: number; login: string; name: string; role: 'admin' | 'user' }
-export interface Session { user: User; csrf: string; sid: string }
+export interface Session { user: User; csrf: string; sid: string; /** Session ouverte par une clé API (pas de cookie, donc pas de CSRF). */ api?: boolean }
 
 const LOGIN_RE = /^[A-Za-z0-9._@-]{2,64}$/;
 const cookieName = (https: boolean) => (https ? '__Host-sygnx' : 'sygnx_sid');
@@ -46,8 +47,13 @@ function openSession(c: Ctx, user: User): Session {
 
 /** Exige une session valide ; pour les requêtes qui modifient, exige aussi le jeton anti-CSRF. */
 export function requireUser(c: Ctx, role?: 'admin'): Session {
-  const s = sessionOf(c);
+  // Sans cookie de session, une clé API (en-tête Authorization) peut ouvrir une session restreinte.
+  const s = sessionOf(c) ?? apiKeySession(c);
   if (!s) throw new HttpError(401, 'non_authentifie');
+  if (s.api) {
+    if (role === 'admin') throw new HttpError(403, 'droits_insuffisants');
+    return s;
+  }
   if (c.method !== 'GET' && c.method !== 'HEAD') {
     const h = c.req.headers['x-csrf-token'];
     if (typeof h !== 'string' || !safeEqual(h, s.csrf)) throw new HttpError(403, 'csrf');
@@ -61,11 +67,14 @@ export function requireUser(c: Ctx, role?: 'admin'): Session {
  * volée ou un poste laissé ouvert. Le code est consommé (pas de rejeu) et les essais sont limités.
  */
 export function confirmOtp(c: Ctx, s: Session, otp: unknown, action: string) {
-  if (!allow(`otp-confirm:${s.user.login}`, 5, 5 * 60_000)) throw new HttpError(429, 'trop_de_tentatives');
+  // Seuls les codes faux sont comptés (5 par 5 min) : un code juste ne sert qu'une fois (pas de rejeu).
+  const key = `otp-confirm:${s.user.login}`;
+  if (!under(key, 5, 5 * 60_000)) throw new HttpError(429, 'trop_de_tentatives');
   const u = db.prepare('SELECT totp, totp_last FROM users WHERE id = ?').get(s.user.id) as { totp: string | null; totp_last: number } | undefined;
   if (!u?.totp) throw new HttpError(403, 'mfa_requise');
   const step = verifyTotp(unseal(u.totp), String(otp ?? ''), u.totp_last);
   if (step === null) {
+    allow(key, 5, 5 * 60_000);
     audit({ login: s.user.login, ip: c.ip, category: 'auth', action: `Code TOTP refusé pour : ${action}`, result: 'failed' });
     throw new HttpError(401, 'code_invalide');
   }

@@ -83,6 +83,10 @@ export function allow(key: string, max: number, windowMs: number, now = Date.now
   if (list.length >= max) { buckets.set(key, list); return false; }
   list.push(now); buckets.set(key, list); return true;
 }
+/** Comme allow(), sans consommer : true s'il reste de la marge (pour ne compter que les échecs). */
+export function under(key: string, max: number, windowMs: number, now = Date.now()): boolean {
+  return (buckets.get(key) ?? []).filter(t => now - t < windowMs).length < max;
+}
 setInterval(() => { const now = Date.now(); for (const [k, v] of buckets) if (!v.some(t => now - t < 3_600_000)) buckets.delete(k); }, 600_000).unref();
 
 // ---------------------------------------------------------------- Chiffrement des secrets au repos (AES-256-GCM)

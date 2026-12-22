@@ -66,14 +66,7 @@ const ALL_SECTIONS: { grp: string; items: Section[] }[] = [
       ] },
     ] },
     { id: 'users', label: 'Utilisateurs & rôles', icon: Users, desc: 'Comptes, rôles et matrice des droits', extra: 'users', groups: [] },
-    { id: 'api', label: 'Clés API & webhooks', icon: KeyRound, desc: 'Accès programmatique et événements sortants', extra: 'api', groups: [
-      { title: 'API REST', fields: [
-        { k: 'apiOn', label: 'API activée', type: 'toggle', def: true, planned: true },
-        { k: 'apiRate', label: 'Limite de débit', type: 'number', unit: 'req/min', min: 60, max: 10000, def: 600, planned: true },
-        { k: 'keyTtl', label: 'Durée de vie des clés', type: 'select', opts: ['90 jours', '180 jours', '1 an', 'Sans expiration (déconseillé)'], def: '180 jours', planned: true },
-        { k: 'hmac', label: 'Signer les webhooks (HMAC-SHA256)', type: 'toggle', def: true, planned: true },
-      ] },
-    ] },
+    { id: 'api', label: 'Clés API', icon: KeyRound, desc: 'Accès programmatique documenté (OpenAPI) pour le ticketing, un SOAR ou un tableau de bord', extra: 'api', groups: [] },
   ] },
   { grp: 'Collecte & détection', items: [
     { id: 'agents', label: 'Agents & collecte', icon: Server, desc: 'Enrôlement, communication, mises à jour et modules des agents', groups: [
@@ -250,7 +243,7 @@ export const FIELDS = ALL_FLAT.flatMap(s => s.groups.flatMap(g => g.fields.map(f
 
 
 /** Onglets réellement appliqués dans l'espace réel. */
-const REAL_IDS = new Set(['profile', 'general', 'users', 'notifs', 'https', 'compliance', 'rules', 'retention', 'scans', 'pentest']);
+const REAL_IDS = new Set(['profile', 'general', 'users', 'api', 'notifs', 'https', 'compliance', 'rules', 'retention', 'scans', 'pentest']);
 export const SECTIONS = isDemo() ? ALL_SECTIONS : ALL_SECTIONS.map(g => ({ ...g, items: g.items.filter(i => REAL_IDS.has(i.id)) })).filter(g => g.items.length);
 export const ALL = SECTIONS.flatMap(g => g.items);
 
@@ -262,6 +255,5 @@ export const ROADMAP: { t: string; d: string }[] = [
   { t: 'Réponse active encadrée', d: "Blocage d'IP via un bouncer CrowdSec, depuis une liste blanche d'actions, avec validation humaine et trace." },
   { t: 'Archivage froid', d: 'Export compressé des événements anciens vers un stockage S3 compatible.' },
   { t: 'Pseudonymisation RGPD et scellement des journaux', d: 'Masquage des données personnelles après un délai, horodatage qualifié des journaux.' },
-  { t: 'Clés API et webhooks sortants', d: 'Accès programmatique documenté (OpenAPI).' },
   { t: 'Interface en anglais', d: "La console reste en français d'abord." },
 ];

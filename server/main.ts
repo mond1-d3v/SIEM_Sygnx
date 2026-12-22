@@ -26,6 +26,7 @@ import { registerTlsRoutes, tlsMaterial, tlsEvents, bootHttps, type TlsMaterial 
 import { registerIngestRoutes, startSyslog } from './ingest.ts';
 import { registerAccessRoutes } from './access.ts';
 import { registerVerifyRoutes } from './verify.ts';
+import { registerApiKeyRoutes } from './apikeys.ts';
 import { registerNis2Routes, startNis2 } from './nis2.ts';
 import { prodHeaders } from '../security-headers.ts';
 import { banner } from './banner.ts';
@@ -37,6 +38,7 @@ registerConsoleRoutes();
 registerIncidentRoutes();
 registerNis2Routes();
 registerVerifyRoutes();
+registerApiKeyRoutes();
 registerProbeRoutes();
 registerExposureRoutes();
 registerKvRoutes();

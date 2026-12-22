@@ -27,6 +27,7 @@ import Login from './pages/Login';
 import { api, setCsrf } from './data/api';
 import { startRemote, stopRemote, useRemote, refresh } from './data/remote';
 import { Nis2Chip } from './components/Nis2Chip';
+import { InstallModal } from './components/InstallModal';
 // Modules des pages : chargés à la demande, puis préchargés en arrière-plan une fois la console affichée,
 // pour que chaque navigation soit instantanée.
 const PAGES = {
@@ -134,6 +135,7 @@ export default function App() {
   const [serverMe, setServerMe] = useState<{ login: string; name: string } | null>(null);
   const remote = useRemote();
   const [route, setRoute] = useState(() => location.hash.slice(1) || 'overview');
+  const [install, setInstall] = useState(false);
   const [theme, setT] = useState<Theme>(getTheme());
   const [menu, setMenu] = useState(false);
   const [collapsed, setCollapsed] = useState(() => readRaw('vigilo-collapsed') === '1');
@@ -344,11 +346,12 @@ export default function App() {
                 <Sparkles size={15} /><span><b>Mode démo</b> · données fictives, vos actions restent dans cet onglet et sont effacées en quittant.</span>
                 <div className="row" style={{ gap: 6, marginLeft: 'auto' }}>
                   {tour === null && <button className="btn sm" onClick={() => { record({ category: 'demo', action: 'Visite guidée lancée', result: 'info' }); goTour(0); }}><Compass size={13} />Visite guidée</button>}
-                  <button className="btn sm primary" onClick={() => { record({ category: 'demo', action: "Demande de création d'espace" }); toast('Création de compte : phase 2. En attendant, contactez-nous depuis la page Confiance.', 'info'); location.hash = 'trust'; }}>Créer mon espace</button>
+                  <button className="btn sm primary" onClick={() => { record({ category: 'demo', action: "Demande de création d'espace" }); setInstall(true); }}>Créer mon espace</button>
                   <button className="btn sm" onClick={leaveDemo}><X size={13} />Quitter</button>
                 </div>
               </div>
             )}
+            {install && <InstallModal onClose={() => setInstall(false)} />}
             {!demo && <UpdateBanner />}
             {previewing && (
               <div className="demo-bar preview-bar">

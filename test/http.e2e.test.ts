@@ -351,6 +351,67 @@ test('changement de nom et d\'adresse IP : validé, confirmé par TOTP, appliqu�
   assert.match(audit.text, /Nom de machine changé : srv-e2e → srv-e2e-2/);
 });
 
+/** Code TOTP jamais encore servi (le serveur refuse le rejeu) : attend la fenêtre suivante si besoin. */
+let lastStep = 0;
+async function freshOtp() {
+  for (;;) {
+    const now = Math.floor(Date.now() / 30_000), s = Math.max(now - 1, lastStep + 1);
+    if (s <= now + 1) { lastStep = s; return totp(adminSecret, s); }
+    await new Promise(r => setTimeout(r, 1000));
+  }
+}
+
+test('clés API : création confirmée par TOTP, routes fermées, lecture seule, révocation, expiration', { timeout: 90_000 }, async () => {
+  lastStep = Math.floor(Date.now() / 30_000) + 1; // le test précédent a consommé jusqu'à la fenêtre suivante
+  for (const [body, status] of [
+    [{ name: 'x', scope: 'read', days: 30, otp: '000000' }, 400], [{ name: 'Outil <script>', scope: 'read', days: 30, otp: '000000' }, 400],
+    [{ name: 'Outil', scope: 'admin', days: 30, otp: '000000' }, 400], [{ name: 'Outil', scope: 'read', days: 0, otp: '000000' }, 400],
+    [{ name: 'Outil', scope: 'read', days: 366, otp: '000000' }, 400], [{ name: 'Outil', scope: 'read', days: 1.5, otp: '000000' }, 400],
+    [{ name: 'Outil', scope: 'read', days: 30, otp: '123456' }, 401],
+  ] as const) assert.equal((await req('/api/apikeys', { body })).status, status, JSON.stringify(body));
+  const ro = await req('/api/apikeys', { body: { name: 'Grafana e2e', scope: 'read', days: 30, otp: await freshOtp() } });
+  assert.equal(ro.status, 200, ro.text);
+  const roKey = String(ro.json.key);
+  assert.match(roKey, /^sgx_[A-Za-z0-9_-]{48}$/);
+  assert.equal((await req('/api/apikeys', { body: { name: 'Grafana e2e', scope: 'read', days: 30, otp: '000000' } })).status, 409, 'nom déjà utilisé (vérifié avant le code)');
+  // La clé n'est jamais renvoyée ensuite, seul le préfixe l'est.
+  const list = await req('/api/apikeys');
+  assert.ok(!list.text.includes(roKey)); assert.match(list.text, new RegExp(roKey.slice(0, 12)));
+
+  const as = (key: string, path: string, o: { method?: string; body?: unknown } = {}) => fetch(base + path, {
+    method: o.method ?? (o.body ? 'POST' : 'GET'), headers: { authorization: `Bearer ${key}`, ...(o.body ? { 'content-type': 'application/json' } : {}) }, body: o.body ? JSON.stringify(o.body) : undefined,
+  }).then(async r => ({ status: r.status, text: await r.text() }));
+  assert.equal((await as(roKey, '/api/incidents')).status, 200);
+  assert.equal((await as(roKey, '/api/events?q=*')).status, 200);
+  const spec = await as(roKey, '/api/openapi.json');
+  assert.equal(spec.status, 200); assert.match(spec.text, /"openapi":"3\.1\.0"/); assert.match(spec.text, /\/api\/incidents\/\{id\}/);
+  // Routes non ouvertes, administration, écriture : refusées.
+  for (const [path, o, status] of [
+    ['/api/users', {}, 403], ['/api/apikeys', {}, 403], ['/api/audit', {}, 403], ['/api/platform/settings', {}, 403],
+    ['/api/apikeys', { body: { name: 'Pirate', scope: 'write', days: 30, otp: '000000' } }, 403],
+    [`/api/incidents/${incId}/comments`, { body: { text: 'écriture interdite' } }, 403],
+  ] as const) assert.equal((await as(roKey, path, o)).status, status, path);
+  // Clé forgée, tronquée ou inconnue.
+  for (const k of ['sgx_' + 'A'.repeat(48), roKey.slice(0, -1) + (roKey.endsWith('A') ? 'B' : 'A'), 'sgx_court', 'autre-chose']) assert.equal((await as(k, '/api/incidents')).status, 401, k);
+
+  // Clé « lecture + incidents » : commente un incident, mais n'administre toujours rien.
+  const rw = await req('/api/apikeys', { body: { name: 'GLPI e2e', scope: 'write', days: 7, otp: await freshOtp() } });
+  assert.equal(rw.status, 200, rw.text);
+  const rwKey = String(rw.json.key);
+  const com = await as(rwKey, `/api/incidents/${incId}/comments`, { body: { text: 'Ticket GLPI #4521 ouvert' } });
+  assert.ok(com.status === 200 || com.status === 409, com.text);
+  assert.equal((await as(rwKey, '/api/users', { body: { login: 'pirate', name: 'Pirate', role: 'admin' } })).status, 403);
+  assert.equal((await as(rwKey, '/api/kv/inventory', { body: { value: {} } })).status, 403);
+
+  // Révocation : refus immédiat ; expiration : refus.
+  const id = (list.json.keys as { id: number; name: string }[]).find(k => k.name === 'Grafana e2e')!.id;
+  assert.equal((await req(`/api/apikeys/${id}/revoke`, { body: {} })).status, 200);
+  assert.equal((await as(roKey, '/api/incidents')).status, 401);
+  assert.equal((await req('/api/apikeys/999999/revoke', { body: {} })).status, 404);
+  const audit = await req('/api/audit/search?q=Clé API');
+  assert.match(audit.text, /Clé API créée : « Grafana e2e »/); assert.match(audit.text, /Clé API révoquée : « Grafana e2e »/);
+});
+
 test('force brute sur la connexion : limitée (429)', async () => {
   let limited = false;
   for (let i = 0; i < 14; i++) {

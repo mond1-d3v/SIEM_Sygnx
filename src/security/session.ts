@@ -1,10 +1,10 @@
-// Session de la maquette (phase 1).
+// Session côté navigateur : minuteur d'inactivité et déconnexion de l'affichage.
 // Aucun secret n'est stocké : seulement un identifiant aléatoire et des horodatages, dans sessionStorage
 // (propre à l'onglet, effacé à sa fermeture). L'expiration suit les réglages « Sécurité & accès » :
 // inactivité (idle, en minutes) et durée maximale (maxSess, en heures).
 //
-// En phase 2, la session réelle sera un cookie HttpOnly + Secure + SameSite=Strict posé par le serveur,
-// invisible pour JavaScript ; ce module ne servira plus qu'à l'affichage (minuteur, déconnexion).
+// Dans l'espace réel, la session qui fait foi est le cookie HttpOnly + SameSite=Strict posé par le serveur
+// (invisible pour JavaScript) : ce module ne sert qu'à l'affichage (minuteur, déconnexion).
 import { isPlainObject, readJson, remove, writeJson, purgeAppStorage } from './storage';
 import { record } from '../activity/journal';
 
