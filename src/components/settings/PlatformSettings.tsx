@@ -7,6 +7,7 @@ import { toast } from '../toast';
 import { api, errorText } from '../../data/api';
 import { ActiveResponseCard } from '../ActiveResponse';
 import { ArchiveSettings } from './ArchiveSettings';
+import { IntegritySettings } from './IntegritySettings';
 import { currentUser } from '../../data/remote';
 import { SigmaRules } from './SigmaRules';
 
@@ -37,6 +38,9 @@ const FORMS: Record<Sec, { title: string; desc?: string; fields: F[] }[]> = {
     { k: 'jobsDays', label: 'Historique des tâches', desc: 'Tâches envoyées aux agents et installations du catalogue', t: 'int', min: 7, max: 3650, unit: 'jours' },
     { k: 'scansDays', label: 'Résultats des scans', desc: 'Diagnostics d\'exposition et tests web', t: 'int', min: 30, max: 3650, unit: 'jours' },
     { k: 'legalHold', label: 'Gel légal', desc: 'Suspend toute suppression (enquête, litige). La purge reprend à la désactivation.', t: 'bool' },
+  ] }, { title: 'Données personnelles (RGPD)', desc: 'Après ce délai, noms de compte et adresses e-mail sont remplacés par un pseudonyme stable (p:…) : la corrélation reste possible, l\'identité non, sauf recherche tracée d\'une personne. Jamais pendant un gel légal ni sur les alertes d\'un incident ouvert.', fields: [
+    { k: 'pseudoDays', label: 'Pseudonymiser après', desc: '0 = désactivé. La CNIL recommande de 6 mois à 1 an pour les journaux de sécurité.', t: 'int', min: 0, max: 3650, unit: 'jours' },
+    { k: 'pseudoIps', label: 'Pseudonymiser aussi les adresses IP', desc: 'Utile si les journaux contiennent les adresses de vos salariés ; à éviter si vous partagez des indicateurs d\'attaque.', t: 'bool' },
   ] }],
   scans: [
     { title: 'Créneaux', desc: 'Heure de Paris', fields: [
@@ -89,6 +93,7 @@ export function PlatformSection({ sec }: { sec: Sec }) {
       {sec === 'rules' && <SigmaRules />}
       {sec === 'rules' && <ActiveResponseCard />}
       {sec === 'retention' && <Storage data={data} onChange={load} />}
+      {sec === 'retention' && <IntegritySettings admin={currentUser().role === 'admin'} />}
       {sec === 'retention' && currentUser().role === 'admin' && <ArchiveSettings />}
     </>
   );

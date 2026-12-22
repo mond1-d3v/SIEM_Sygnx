@@ -27,6 +27,7 @@ const MESSAGES: Record<string, string> = {
   trop_de_regles: 'Au plus 200 règles par import.',
   import_en_cours: 'Un import est déjà en cours.',
   requete_invalide: 'Requête de recherche invalide.',
+  scellement_echec: 'Le scellement des journaux a échoué (voir le journal du serveur).',
   stockage_injoignable: 'Stockage objet injoignable ou accès refusé.',
   stockage_echec: 'Le stockage objet a refusé l\'archivage.',
   archivage_inactif: 'Archivage froid non configuré.',

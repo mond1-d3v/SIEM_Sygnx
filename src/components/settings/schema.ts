@@ -116,8 +116,6 @@ const ALL_SECTIONS: { grp: string; items: Section[] }[] = [
         { k: 'codec', label: 'Compression', type: 'select', opts: ['zstd (recommandé)', 'LZ4 (plus rapide)', 'Aucune'], def: 'zstd (recommandé)', planned: true },
       ] },
       { title: 'Conformité', fields: [
-        { k: 'pseudo', label: 'Pseudonymiser les données personnelles après', type: 'number', unit: 'jours', min: 7, max: 365, def: 90, rec: 'RGPD', planned: true },
-        { k: 'sign', label: 'Signer les journaux (valeur probante)', type: 'toggle', def: true, planned: true },
         { k: 'hold', label: 'Gel légal (aucune suppression)', desc: 'À activer pendant une enquête ou un litige', type: 'toggle', def: false },
       ] },
     ] },
@@ -242,6 +240,5 @@ export const ALL = SECTIONS.flatMap(g => g.items);
 
 /** Feuille de route : fonctionnalités annoncées comme prévues, jamais présentées comme disponibles. */
 export const ROADMAP: { t: string; d: string }[] = [
-  { t: 'Pseudonymisation RGPD et scellement des journaux', d: 'Masquage des données personnelles après un délai, horodatage qualifié des journaux.' },
   { t: 'Interface en anglais', d: "La console reste en français d'abord." },
 ];

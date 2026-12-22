@@ -35,6 +35,8 @@ const SCHEMA = {
     jobsDays: { t: 'int', min: 7, max: 3650, label: 'Historique des tâches' },
     scansDays: { t: 'int', min: 30, max: 3650, label: 'Résultats des scans' },
     legalHold: { t: 'bool', label: 'Gel légal' },
+    pseudoDays: { t: 'int', min: 0, max: 3650, label: 'Pseudonymisation des données personnelles (jours, 0 = désactivée)' },
+    pseudoIps: { t: 'bool', label: 'Pseudonymiser aussi les adresses IP' },
   },
   scans: {
     window: { t: 'enum', opts: ['always', 'offhours'], label: 'Exécution des scans planifiés' },
@@ -59,7 +61,7 @@ type Val = number | boolean | string | string[] | number[];
 
 const DEFAULTS: Record<Section, Record<string, Val>> = {
   rules: { alertLevel: 10, dedupMinutes: 0 },
-  retention: { alertsDays: Math.max(365, config.eventsDays), eventsDays: config.eventsDays, metricsDays: config.metricsDays, jobsDays: 30, scansDays: 365, legalHold: false },
+  retention: { alertsDays: Math.max(365, config.eventsDays), eventsDays: config.eventsDays, metricsDays: config.metricsDays, jobsDays: 30, scansDays: 365, legalHold: false, pseudoDays: 0, pseudoIps: false },
   scans: { window: 'offhours', days: [1, 2, 3, 4, 5], from: '08:00', to: '19:00', exposureEvery: 'off', webEvery: 'off', exclusions: [] },
   pentest: { window: 'any', maxRequests: 70, delayMs: 150, timeoutS: 10, activeProbes: true, excludedPaths: [] },
 };

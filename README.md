@@ -157,6 +157,20 @@ groupes autorisés obligatoires) et le rôle administrateur suivre un groupe de 
 restent l'accès de secours. Les actions sensibles se confirment toujours par un code TOTP Sygnx, que chaque
 compte SSO active une fois.
 
+### Scellement des journaux et RGPD
+
+Chaque jour terminé reçoit une empreinte SHA-256 chaînée de toutes ses lignes (alertes et autres événements). Ces
+empreintes sont signées en Ed25519 par lot, horodatées RFC 3161, et chaque lot est lié au précédent. Paramètres ›
+Rétention & indices › « Vérifier l'intégrité » recalcule tout : une ligne modifiée ou supprimée en dehors de la
+purge de rétention est signalée, au jour près.
+
+Pseudonymisation (désactivée par défaut) : après le délai choisi, les noms de compte et les adresses e-mail, plus
+les adresses IP en option, sont remplacés par un pseudonyme stable (`p:` suivi de 12 caractères, un HMAC avec une
+clé propre à l'installation). La corrélation reste possible. L'identité ne l'est plus, sauf par « Retrouver une
+personne », qui demande un motif et qui est tracée au journal d'audit. La pseudonymisation n'agit jamais pendant un
+gel légal, ni sur les événements d'un incident encore ouvert, ni sur un jour dont le scellé ne se vérifie plus. Elle
+produit une nouvelle version du scellé avec son motif, si bien que la valeur probante reste vérifiable.
+
 ### Archivage froid
 
 Paramètres › Rétention & indices › Archivage froid : un stockage objet compatible S3 (OVHcloud, Scaleway, AWS,

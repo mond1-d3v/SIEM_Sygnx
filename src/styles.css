@@ -982,6 +982,7 @@ button.list-row:hover { color: var(--accent); }
 .dot-state { width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .dot-state.good { background: var(--good); } .dot-state.crit { background: var(--crit); }
 .crit-text { color: var(--crit-ink); }
+.good-text { color: var(--good-ink); }
 
 /* Scans : tableau compact, sans défilement horizontal */
 .scans-table { min-width: 0; table-layout: auto; }

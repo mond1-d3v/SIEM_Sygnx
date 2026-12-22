@@ -11,7 +11,8 @@ import { api } from '../data/api';
 import { getSession } from '../security/session';
 
 export type Category = 'auth' | 'navigation' | 'config' | 'scan' | 'remediation' | 'pentest' | 'inventory' | 'topology' | 'integration' | 'export' | 'dashboard' | 'hunting' | 'incident'
-  | 'exposure' | 'compliance' | 'identity' | 'resilience' | 'onboarding' | 'demo' | 'catalog' | 'access';
+  | 'exposure' | 'compliance' | 'identity' | 'resilience' | 'onboarding' | 'demo' | 'catalog' | 'access'
+  | 'integrity' | 'privacy' | 'response' | 'security';
 export type Result = 'success' | 'failed' | 'info';
 
 export interface Entry {
@@ -36,6 +37,7 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   pentest: 'Pentest', inventory: 'Inventaire', topology: 'Cartographie', integration: 'Intégrations', export: 'Exports',
   dashboard: 'Tableaux de bord', hunting: 'Recherche', incident: 'Incidents',
   exposure: 'Exposition externe', compliance: 'Conformité', identity: 'Active Directory', resilience: 'Résilience', onboarding: 'Configuration initiale', demo: 'Démo', catalog: 'Catalogue', access: 'Droits & rôles',
+  integrity: 'Intégrité & scellés', privacy: 'Données personnelles', response: 'Réponse active', security: 'Sécurité',
 };
 
 const KEY = 'vigilo-audit-log';
