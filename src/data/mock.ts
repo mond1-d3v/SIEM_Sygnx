@@ -272,14 +272,16 @@ export const retentionOptions = [
 
 // ---------------------------------------------------------------- Organisation & agents
 export const org = DEMO ? { name: 'Groupe Horizon', short: 'GH', env: 'Production', sites: 3 } : { name: 'Mon organisation', short: 'MO', env: 'Production', sites: 0 };
-export const agentId = (m: Machine) => m.agent ? m.agent.id : String(machines.indexOf(m) + 1).padStart(3, '0');
+// Identifiant stable : celui de l'agent, sinon le rang de la machine dans l'inventaire (par identifiant, car l'inventaire éditable renvoie des copies).
+export const agentId = (m: Machine) => m.agent ? m.agent.id : String(Math.max(0, machines.findIndex(x => x.id === m.id)) + 1).padStart(3, '0');
 export const agentVersion = (m: Machine) => m.agent ? `v${m.agent.version}` : (m.kind === 'firewall' || m.kind === 'nas' ? 'syslog' : m.status === 'warning' ? 'v2.3.8' : 'v2.4.1');
 /** Mis à jour sur place par remote.ts dans l'espace réel. */
 export const agentStats = DEMO ? {
-  active: machines.filter(m => m.status === 'online').length + 26,
+  // Calculés sur l'inventaire de la démo : mêmes chiffres partout (vue d'ensemble, barre latérale, Agents & actifs).
+  active: machines.filter(m => m.status === 'online').length,
   degraded: machines.filter(m => m.status === 'warning').length,
-  disconnected: machines.filter(m => m.status === 'offline').length + 1,
-  pending: 2,
+  disconnected: machines.filter(m => m.status === 'offline').length,
+  pending: 0,
 } : { active: 0, degraded: 0, disconnected: 0, pending: 0 };
 
 // ---------------------------------------------------------------- Règles de détection (niveau 0-15, MITRE ATT&CK)

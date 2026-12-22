@@ -81,7 +81,7 @@ export default function Machines() {
             <tbody>{list.map(m => { const x = live.byId[m.id]; const off = m.status === 'offline'; return (
               <tr key={m.id} className="clickable" onClick={() => setOpen(m)}>
                 <td className="mono faint">{agentId(m)}</td>
-                <td><div className="row"><MachineAvatar m={m} size={30} /><div style={{ marginLeft: 4 }}><b>{m.name}</b><div className="faint" style={{ fontSize: 11.5 }}>{kindMeta(m.kind).label} · {m.site}</div></div></div></td>
+                <td><div className="row"><MachineAvatar m={m} size={30} /><div style={{ marginLeft: 4, minWidth: 0 }}><b style={{ whiteSpace: 'nowrap' }}>{m.name}</b><div className="faint" style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>{kindMeta(m.kind).label} · {m.site}</div></div></div></td>
                 <td className="mono">{m.ip}</td>
                 <td style={{ whiteSpace: 'nowrap' }}>{m.osLabel}</td>
                 <td><span className={`badge ${agentVersion(m) === 'v2.4.1' ? '' : agentVersion(m) === 'syslog' ? 'info' : 'warn'} mono`}>{agentVersion(m)}</span></td>
