@@ -1,0 +1,331 @@
+// Tests de bout en bout du serveur réel (processus séparé, base jetable) : on l'attaque comme le ferait un intrus,
+// puis on déroule le mode crise NIS2 et le dossier de preuves signé.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createHmac } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+
+const ROOT = resolve(import.meta.dirname, '..');
+const dir = mkdtempSync(join(tmpdir(), 'sygnx-e2e-'));
+const port = 20000 + Math.floor(Math.random() * 20000);
+const base = `http://127.0.0.1:${port}`;
+let srv: ChildProcess;
+let code = '';
+let cookie = '', csrf = '';
+
+function totp(secretB32: string, step: number) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const ch of secretB32.replace(/=+$/, '')) bits += alphabet.indexOf(ch).toString(2).padStart(5, '0');
+  const key = Buffer.from(bits.match(/.{8}/g)!.map(b => parseInt(b, 2)));
+  const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(step));
+  const h = createHmac('sha1', key).update(msg).digest();
+  const o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
+async function req(path: string, o: { method?: string; body?: unknown; raw?: string; type?: string; auth?: boolean; csrf?: boolean; origin?: string; headers?: Record<string, string> } = {}) {
+  const headers: Record<string, string> = { ...o.headers };
+  if (o.body !== undefined || o.raw !== undefined) headers['content-type'] = o.type ?? 'application/json';
+  if (o.auth !== false && cookie) headers.cookie = cookie;
+  if (o.csrf !== false && csrf) headers['x-csrf-token'] = csrf;
+  if (o.origin) headers.origin = o.origin;
+  const r = await fetch(base + path, { method: o.method ?? (o.body !== undefined || o.raw !== undefined ? 'POST' : 'GET'), headers, body: o.raw ?? (o.body !== undefined ? JSON.stringify(o.body) : undefined), redirect: 'manual' });
+  const text = await r.text();
+  let json: Record<string, unknown> = {};
+  try { json = JSON.parse(text) as Record<string, unknown>; } catch { /* pas du JSON */ }
+  return { status: r.status, headers: r.headers, text, json };
+}
+
+before(async () => {
+  srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
+    cwd: ROOT, env: { ...process.env, SYGNX_PORT: String(port), SYGNX_DATA: dir, SYGNX_HOST: '127.0.0.1', SYGNX_ADMIN_LOGIN: '', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let out = '';
+  await new Promise<void>((ok, ko) => {
+    const t = setTimeout(() => ko(new Error('serveur muet : ' + out)), 20_000);
+    const on = (b: Buffer) => {
+      out += b.toString();
+      const m = out.replace(new RegExp(String.fromCharCode(27) + '\\[[0-9;]*m', 'g'), '').match(/Code d'activation\s+([A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4})/);
+      if (m) { clearTimeout(t); code = m[1]; ok(); }
+    };
+    srv.stdout!.on('data', on); srv.stderr!.on('data', on);
+    srv.on('exit', c => ko(new Error(`serveur arrêté (${c}) : ${out}`)));
+  });
+});
+after(() => { srv?.kill(); setTimeout(() => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows */ } }, 500); });
+
+// ---------------------------------------------------------------- Sans compte
+const PUBLIC = /^\/api\/(auth\/(state|login|mfa|logout|activate\/begin|activate\/finish)|agent\/|ingest\/elastic|hooks\/)/;
+const routes = () => {
+  const out: [string, string][] = [];
+  const walk = (d: string) => { for (const f of readdirSync(d, { withFileTypes: true })) { const p = join(d, f.name); if (f.isDirectory()) walk(p); else if (p.endsWith('.ts')) for (const m of readFileSync(p, 'utf8').matchAll(/route\('(GET|POST)', '([^']+)'/g)) out.push([m[1], m[2]]); } };
+  walk(join(ROOT, 'server'));
+  return out;
+};
+
+test('toutes les routes privées refusent une requête sans session (401)', async () => {
+  const list = routes().filter(([, p]) => !PUBLIC.test(p));
+  assert.ok(list.length > 80, `routes trouvées : ${list.length}`);
+  const bad: string[] = [];
+  for (const [m, p] of list) {
+    const path = p.replace(/:[a-z]+/gi, '1');
+    const r = await req(path, { method: m, auth: false, csrf: false, ...(m === 'POST' ? { body: {} } : {}) });
+    if (r.status !== 401) bad.push(`${m} ${path} → ${r.status}`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('en-têtes de sécurité sur la console et l\'API', async () => {
+  for (const p of ['/', '/api/auth/state']) {
+    const r = await req(p, { auth: false });
+    assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(r.headers.get('x-frame-options'), 'DENY');
+    assert.ok(r.headers.get('referrer-policy'));
+    if (p === '/' && r.status === 200) assert.match(r.headers.get('content-security-policy') ?? '', /default-src 'self'|default-src 'none'/);
+  }
+});
+
+test('traversée de chemins : aucun fichier hors de la console n\'est servi', async () => {
+  for (const p of ['/../package.json', '/%2e%2e/package.json', '/..%2fpackage.json', '/%2e%2e%2f%2e%2e%2fserver-data/master.key', '/agent/../package.json', '/assets/..%5c..%5cpackage.json', '/.env', '/server/auth.ts']) {
+    const r = await req(p, { auth: false });
+    assert.ok(!r.text.includes('"devDependencies"') && !r.text.includes('requireUser') && !r.text.includes('SYGNX_ADMIN'), `${p} a renvoyé un fichier interne`);
+  }
+});
+
+test('corps : type JSON exigé (415), taille bornée (413), JSON invalide (400)', async () => {
+  assert.equal((await req('/api/auth/login', { raw: 'login=a', type: 'text/plain', auth: false })).status, 415);
+  assert.equal((await req('/api/auth/login', { raw: '{"login":"' + 'a'.repeat(10_000) + '"}', auth: false })).status, 413);
+  assert.equal((await req('/api/auth/login', { raw: '{oops', auth: false })).status, 400);
+  assert.equal((await req('/api/auth/login', { raw: '[1,2]', auth: false })).status, 400);
+});
+
+test('webhooks entrants : connecteur inconnu 404, sans jeton 401 sans lire le corps', async () => {
+  assert.equal((await req('/api/hooks/inconnu', { body: {}, auth: false })).status, 404);
+  for (const id of ['github', 'gitlab', 'stripe']) {
+    const r = await req(`/api/hooks/${id}`, { body: { a: 1 }, auth: false });
+    assert.ok(r.status === 401 || r.status === 404, `${id} → ${r.status}`);
+  }
+});
+
+test('méthodes inattendues refusées', async () => {
+  assert.equal((await req('/api/auth/state', { method: 'DELETE', auth: false })).status, 405);
+  assert.equal((await req('/', { method: 'PUT', auth: false })).status, 405);
+});
+
+test('code d\'activation erroné refusé', async () => {
+  const r = await req('/api/auth/activate/begin', { body: { code: 'AAAA-BBBB-CCCC' }, auth: false });
+  assert.ok(r.status >= 400 && r.status < 500);
+});
+
+// ---------------------------------------------------------------- Avec compte
+test('activation du premier administrateur (mot de passe + TOTP)', async () => {
+  const b = await req('/api/auth/activate/begin', { body: { code }, auth: false });
+  assert.equal(b.status, 200, b.text);
+  const secret = String(b.json.secret);
+  const weak = await req('/api/auth/activate/finish', { body: { code, login: 'admin.test', name: 'Admin Test', password: 'court', otp: totp(secret, Math.floor(Date.now() / 30_000)) }, auth: false });
+  assert.equal(weak.status, 400);
+  const f = await fetch(base + '/api/auth/activate/finish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, login: 'admin.test', name: 'Admin Test', org: 'Test SAS', password: 'Tr3s-Long-Mot-De-Passe!', otp: totp(secret, Math.floor(Date.now() / 30_000)) }) });
+  const j = await f.json() as { csrf: string };
+  assert.equal(f.status, 200, JSON.stringify(j));
+  const set = f.headers.get('set-cookie') ?? '';
+  assert.match(set, /HttpOnly/i); assert.match(set, /SameSite=Strict/i);
+  cookie = set.split(';')[0]; csrf = j.csrf;
+  // Le code d'activation ne sert qu'une fois.
+  assert.ok((await req('/api/auth/activate/begin', { body: { code }, auth: false })).status >= 400);
+});
+
+test('anti-CSRF : jeton manquant ou faux refusé, origine étrangère refusée', async () => {
+  assert.equal((await req('/api/incidents/1/comments', { body: { text: 'x' }, csrf: false })).status, 403);
+  assert.equal((await req('/api/incidents/1/comments', { body: { text: 'x' }, headers: { 'x-csrf-token': 'faux' }, csrf: false })).status, 403);
+  assert.equal((await req('/api/incidents/1/comments', { body: { text: 'x' }, origin: 'https://evil.example' })).status, 403);
+});
+
+test('session falsifiée ou inconnue refusée', async () => {
+  const name = cookie.split('=')[0];
+  const r = await fetch(base + '/api/incidents', { headers: { cookie: `${name}=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA` } });
+  assert.equal(r.status, 401);
+});
+
+test('injections : recherche et identifiants malformés ne cassent rien (jamais de 500)', async () => {
+  const payloads = ["' OR 1=1 --", '"; DROP TABLE users; --', 'host:*', 'NEAR(a b', ')))(((', 'msg:"unterminated', '\u0000', 'a'.repeat(5000), '*', 'rule:SX-* AND level>=99999999999999999999'];
+  for (const q of payloads) {
+    const r = await req(`/api/events?q=${encodeURIComponent(q)}`);
+    assert.ok(r.status < 500, `recherche « ${q.slice(0, 30)} » → ${r.status} ${r.text.slice(0, 200)}`);
+  }
+  for (const id of ['abc', '-1', '1.5', '99999999999999999999', '1%27%20OR%201%3D1']) {
+    const r = await req(`/api/incidents/${id}`);
+    assert.ok(r.status === 404 || r.status === 400, `incident ${id} → ${r.status}`);
+    const n = await req(`/api/incidents/${id}/nis2`);
+    assert.ok(n.status === 404 || n.status === 400, `nis2 ${id} → ${n.status}`);
+  }
+  // La table des comptes est toujours là.
+  assert.equal((await req('/api/users')).status, 200);
+});
+
+// ---------------------------------------------------------------- Mode crise NIS2
+let incId = 0;
+test('NIS2 : déclaration, validation des champs, échéances légales', async () => {
+  const db = new DatabaseSync(join(dir, readdirSync(dir).find(f => f.endsWith('.db') || f.endsWith('.sqlite'))!));
+  const now = Date.now();
+  const r = db.prepare("INSERT INTO incidents (gkey, title, host, technique, rule, level, users, ips, first_ts, last_ts, count, created_at, updated_at) VALUES ('h|T1486', 'Chiffrement massif de fichiers — srv-fichiers', 'srv-fichiers', 'T1486', 'SX-61002', 15, '[\"c.rousseau\"]', '[\"185.220.101.4\"]', ?, ?, 1, ?, ?)").run(now - 3_600_000, now, now, now);
+  incId = Number(r.lastInsertRowid);
+  db.close();
+
+  assert.equal((await req(`/api/incidents/${incId}/nis2`)).json.state, null);
+  assert.equal((await req(`/api/incidents/${incId}/nis2`, { body: { info: { malicious: 'peut-être' } } })).status, 400);
+  assert.equal((await req(`/api/incidents/${incId}/nis2`, { body: { info: { inconnu: 'x' } } })).status, 400);
+  assert.equal((await req(`/api/incidents/${incId}/nis2`, { body: { awareAt: Date.now() + 86_400_000 } })).status, 400);
+  assert.equal((await req(`/api/incidents/${incId}/nis2`, { body: { criteria: { disruption: 'oui' } } })).status, 400);
+
+  const aware = Date.now() - 2 * 3_600_000;
+  const d = await req(`/api/incidents/${incId}/nis2`, { body: { awareAt: aware, criteria: { disruption: true, harm: false }, info: { malicious: 'oui', summary: 'Fichiers chiffrés sur le serveur de fichiers <script>alert(1)</script>' } } });
+  assert.equal(d.status, 200, d.text);
+  const st = d.json.state as { awareAt: number; stages: { id: string; dueAt: number }[] };
+  assert.equal(st.awareAt, aware);
+  assert.equal(st.stages[0].dueAt, aware + 24 * 3_600_000);
+  assert.equal(st.stages[1].dueAt, aware + 72 * 3_600_000);
+  assert.ok(st.stages[2].dueAt >= aware + 72 * 3_600_000 + 28 * 86_400_000);
+
+  // La prise de connaissance ne peut plus être modifiée (les échéances légales en dépendent).
+  const again = await req(`/api/incidents/${incId}/nis2`, { body: { awareAt: Date.now(), info: { measures: 'Serveur isolé' } } });
+  assert.equal((again.json.state as { awareAt: number }).awareAt, aware);
+  assert.equal((again.json.state as { info: Record<string, string> }).info.measures, 'Serveur isolé');
+  assert.equal((again.json.state as { info: Record<string, string> }).info.malicious, 'oui');
+});
+
+test('NIS2 : étapes dans l\'ordre, rapports pré-remplis', async () => {
+  assert.equal((await req(`/api/incidents/${incId}/nis2/stage`, { body: { stage: 'final' } })).status, 409);
+  assert.equal((await req(`/api/incidents/${incId}/nis2/stage`, { body: { stage: 'autre' } })).status, 400);
+  const e = await req(`/api/incidents/${incId}/nis2/stage`, { body: { stage: 'early', ref: 'CERTFR-2026-123' } });
+  assert.equal(e.status, 200, e.text);
+  const dr = await req(`/api/incidents/${incId}/nis2/draft?stage=notification`);
+  assert.equal(dr.status, 200);
+  const md = String(dr.json.markdown);
+  assert.match(md, /Notification d'incident/); assert.match(md, /185\.220\.101\.4/); assert.match(md, /Serveur isolé/); assert.match(md, /Test SAS/);
+  assert.equal((await req(`/api/incidents/${incId}/nis2/draft?stage=x`)).status, 400);
+  const list = await req('/api/nis2/declarations');
+  assert.equal((list.json.items as unknown[]).length, 1);
+});
+
+test('dossier de preuves : signature Ed25519 vérifiée hors ligne, toute altération détectée', async () => {
+  const r = await req(`/api/incidents/${incId}/evidence`);
+  assert.equal(r.status, 200, r.text);
+  const pack = r.json.pack as { payload: string; fingerprint: string };
+  const payload = JSON.parse(pack.payload) as { incident: { id: number }; audit: { entries: unknown[]; chain: { intact: boolean } }; nis2: unknown };
+  assert.equal(payload.incident.id, incId);
+  assert.ok(payload.audit.entries.length >= 2);
+  assert.equal(payload.audit.chain.intact, true);
+  assert.ok(payload.nis2);
+
+  const f = join(dir, 'pack.json');
+  const run = (file: string, ...args: string[]) => spawnSync(process.execPath, [join(ROOT, 'scripts', 'verify-evidence.mjs'), file, ...args], { encoding: 'utf8' });
+  writeFileSync(f, JSON.stringify(r.json));
+  const ok = run(f, pack.fingerprint);
+  assert.equal(ok.status, 0, ok.stderr + ok.stdout);
+  assert.match(ok.stdout, /AUTHENTIQUE/);
+  // Mauvaise empreinte attendue.
+  assert.equal(run(f, '0000-0000-0000-0000-0000-0000-0000-0000').status, 1);
+  // Contenu modifié (empreinte non recalculée), puis modifié avec empreinte recalculée : les deux refusés.
+  const t1 = structuredClone(r.json) as { pack: { payload: string; payloadSha256: string } };
+  t1.pack.payload = t1.pack.payload.replace('srv-fichiers', 'srv-autre');
+  writeFileSync(f, JSON.stringify(t1)); assert.equal(run(f).status, 1);
+  const { createHash } = await import('node:crypto');
+  t1.pack.payloadSha256 = createHash('sha256').update(t1.pack.payload).digest('hex');
+  writeFileSync(f, JSON.stringify(t1)); assert.equal(run(f).status, 1);
+  // Vérification côté serveur.
+  const v = await req('/api/evidence/verify', { body: { pack } });
+  assert.equal(v.json.ok, true); assert.equal(v.json.ours, true);
+  const bad = await req('/api/evidence/verify', { body: { pack: t1.pack } });
+  assert.equal(bad.json.ok, false);
+  assert.equal((await req('/api/evidence/verify', { body: { pack: 'nimporte' } })).json.ok, false);
+  const k = await req('/api/evidence/key');
+  assert.equal(k.json.fingerprint, pack.fingerprint);
+  assert.ok(existsSync(f));
+});
+
+test('NIS2 : clôture après le rapport final, plus de modification possible', async () => {
+  assert.equal((await req(`/api/incidents/${incId}/nis2/stage`, { body: { stage: 'notification' } })).status, 200);
+  assert.equal((await req(`/api/incidents/${incId}/nis2/stage`, { body: { stage: 'final', ref: 'RF-1' } })).status, 200);
+  assert.equal((await req(`/api/incidents/${incId}/nis2`, { body: { info: { measures: 'x' } } })).status, 409);
+  assert.equal((await req(`/api/incidents/${incId}/nis2/stage`, { body: { stage: 'early', undo: true } })).status, 409);
+});
+
+test('force brute sur la connexion : limitée (429)', async () => {
+  let limited = false;
+  for (let i = 0; i < 14; i++) {
+    const r = await req('/api/auth/login', { body: { login: 'admin.test', password: 'mauvais-' + i }, auth: false });
+    assert.ok(r.status === 401 || r.status === 429);
+    if (r.status === 429) { limited = true; break; }
+  }
+  assert.ok(limited);
+});
+
+test('le journal d\'audit reste intact après toute la séquence', async () => {
+  const r = await req('/api/audit/verify');
+  if (r.status === 404) return; // route absente : vérifiée par le dossier de preuves
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.ok, true);
+});
+
+// ---------------------------------------------------------------- Fuzzing : aucune route ne doit planter (500) sur une entrée hostile
+test('fuzzing de toutes les routes authentifiées : jamais d\'erreur interne', { timeout: 240_000 }, async () => {
+  // Exclues : déconnexion (on garde la session) et routes qui joignent Internet (résultat dépendant du réseau de la CI).
+  const SKIP = /^\/api\/(auth\/logout|sessions|users\/:[a-z]+\/(disable|delete|reset)|access\/sessions)|\/(check|refresh|sync|update|run|apply|scan|test|send|install)$|^\/api\/(webscan|exposure|trivy|vulns|updates|probes|nvd)/;
+  const bodies: unknown[] = [
+    {}, { a: null }, { id: [1, 2], name: { x: 1 }, value: Number.MAX_VALUE }, JSON.parse('{"__proto__":{"admin":true,"role":"admin"}}'),
+    { constructor: { prototype: { polluted: 1 } } }, { text: '\u0000\u202e<img src=x onerror=alert(1)>', name: 'a'.repeat(70_000).slice(0, 60_000) },
+    { stage: ['early'], awareAt: '1e999', info: 'x', criteria: [true], status: { $ne: 1 }, assignee: 42, enabled: 'true', url: 'file:///etc/passwd' },
+    { url: 'http://169.254.169.254/latest/meta-data/', host: '127.0.0.1', domain: '../../etc', path: '..\\..\\windows\\win.ini' },
+  ];
+  const failures: string[] = [];
+  let sent = 0, unauth = 0;
+  for (const [m, p] of routes()) {
+    if (PUBLIC.test(p) || SKIP.test(p)) continue;
+    const path = p.replace(/:[a-z]+/gi, '1');
+    const tries = m === 'GET' ? [undefined] : bodies;
+    for (const b of tries) {
+      const ctl = AbortSignal.timeout(20_000);
+      try {
+        const r = await fetch(base + path + (m === 'GET' ? '?q=%00&limit=-1&from=abc&status=%27&stage=final&format=json&dim=host&hours=1e9' : ''), { method: m, signal: ctl, headers: { cookie, 'x-csrf-token': csrf, ...(b !== undefined ? { 'content-type': 'application/json' } : {}) }, body: b !== undefined ? JSON.stringify(b) : undefined });
+        const t = await r.text();
+        sent++; if (r.status === 401) unauth++;
+        if (r.status >= 500 && r.status !== 502 && r.status !== 503 && r.status !== 504) failures.push(`${m} ${path} ${JSON.stringify(b)?.slice(0, 80)} → ${r.status} ${t.slice(0, 120)}`);
+      } catch (e) { failures.push(`${m} ${path} → ${(e as Error).message}`); }
+    }
+  }
+  // Aucune pollution de prototype côté serveur : la session est toujours celle d'un compte normal et le serveur répond.
+  assert.equal((await req('/api/auth/state')).status, 200);
+  assert.deepEqual(failures, []);
+  assert.ok(sent > 300 && unauth / sent < 0.05, `requêtes : ${sent}, refusées faute de session : ${unauth}`);
+});
+
+// ---------------------------------------------------------------- Séparation des rôles
+test('un compte « utilisateur » n\'atteint aucune route d\'administration (403)', async () => {
+  const inv = await req('/api/users', { body: { login: 'lecteur.test', name: 'Lecteur Test', role: 'user' } });
+  assert.equal(inv.status, 200, inv.text);
+  const ucode = String(inv.json.code);
+  const b = await req('/api/auth/activate/begin', { body: { code: ucode }, auth: false, csrf: false });
+  assert.equal(b.status, 200, b.text);
+  const f = await fetch(base + '/api/auth/activate/finish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: ucode, password: 'Lecteur-Tres-Long-42!', otp: totp(String(b.json.secret), Math.floor(Date.now() / 30_000)) }) });
+  assert.equal(f.status, 200, await f.clone().text());
+  const ucookie = (f.headers.get('set-cookie') ?? '').split(';')[0], ucsrf = (await f.json() as { csrf: string }).csrf;
+  // Routes d'administration, repérées dans le code : le gestionnaire commence par requireUser(c, 'admin').
+  const admin: [string, string][] = [];
+  const walk = (d: string) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else if (p.endsWith('.ts')) { const src = readFileSync(p, 'utf8'); for (const m of src.matchAll(/route\('(GET|POST)', '([^']+)',((?:(?!route\()[\s\S]){0,260})/g)) if (/requireUser\(c, 'admin'\)/.test(m[0])) admin.push([m[1], m[2]]); } } };
+  walk(join(ROOT, 'server'));
+  assert.ok(admin.length > 40, `routes d'administration repérées : ${admin.length}`);
+  const leaks: string[] = [];
+  for (const [m, p] of admin) {
+    const r = await fetch(base + p.replace(/:[a-z]+/gi, '1'), { method: m, headers: { cookie: ucookie, 'x-csrf-token': ucsrf, ...(m === 'POST' ? { 'content-type': 'application/json' } : {}) }, body: m === 'POST' ? JSON.stringify({ role: 'admin', login: 'pirate', name: 'Pirate' }) : undefined });
+    if (r.status !== 403) leaks.push(`${m} ${p} → ${r.status}`);
+  }
+  assert.deepEqual(leaks, []);
+  // Le lecteur ne peut pas s'octroyer le rôle administrateur.
+  const me = await fetch(base + '/api/auth/state', { headers: { cookie: ucookie } });
+  assert.equal(((await me.json()) as { user: { role: string } }).user.role, 'user');
+});

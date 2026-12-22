@@ -20,7 +20,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - name: Tests (parseurs, règles, corrélation, recherche, incidents, sécurité, audit)
+      - name: Audit des dépendances (vulnérabilités connues, niveau élevé ou critique)
+        run: npm audit --audit-level=high
+      - name: Tests (parseurs, règles, corrélation, recherche, incidents, sécurité, audit, attaques de bout en bout, NIS2)
         run: npm test
       - name: Typage du serveur
         run: npx tsc -p tsconfig.server.json --noEmit
