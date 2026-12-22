@@ -1,7 +1,24 @@
-// Écran de démarrage affiché dans le terminal (ou dans « docker compose up ») : nom du produit en matrice de points,
-// puis les informations de première connexion. S'adapte à la largeur du terminal pour ne jamais couper le nom.
+// Écran de démarrage affiché dans le terminal (ou dans « docker compose up ») : le logo Sygnx en art ASCII à
+// densité (symbole au-dessus du logotype, généré depuis les images officielles par scripts/banner-art.py), puis les
+// informations de première connexion. S'adapte à la largeur du terminal pour ne jamais couper le logo.
 import { config, VERSION } from './config.ts';
 import { bootstrap } from './auth.ts';
+import { WIDE, MEDIUM } from './banner-art.ts';
+
+/** Colore l'art ASCII case par case : b = bleu Sygnx, w = clair (codes regroupés par plage de même couleur). */
+function paintArt(a: { text: string[]; color: string[] }, blue: (s: string) => string, white: (s: string) => string): string[] {
+  return a.text.map((line, r) => {
+    let out = '', run = '', cur = '';
+    const flush = () => { if (run) out += cur === 'b' ? blue(run) : cur === 'w' ? white(run) : run; run = ''; };
+    for (let i = 0; i < line.length; i++) {
+      const k = a.color[r][i] ?? ' ';
+      if (k !== cur) { flush(); cur = k; }
+      run += line[i];
+    }
+    flush();
+    return out;
+  });
+}
 
 // Grande police 7 × 9 à traits doubles : chaque lettre est une grille de 9 lignes de 7 points.
 const BIG: Record<string, string[]> = {
@@ -75,9 +92,10 @@ export function banner(info: { urls: string[]; envAdmin: boolean; setupCode: str
   const shade = (s: string) => (color ? `\x1b[38;5;25m${s}\x1b[0m` : s);
   // Couleurs du logotype : « SYGN » en clair, « X » en bleu Sygnx.
   const paint: Paint = (s, letter) => (letter === 'X' ? blue(s) : white(s));
-  // Quatre tailles selon la largeur : grande police espacée avec ombre (82 colonnes), grande police serrée
-  // avec ombre (44), petite police (29), puis le nom sur une ligne.
-  const art = room >= 84 ? render(BIG, { on: '● ', shade: '· ', off: '  ', gap: 2, shadow: true }, paint, shade)
+  // Selon la largeur : logo complet en art ASCII (92 ou 60 colonnes), puis matrice de points (44 ou 29),
+  // puis le nom sur une ligne.
+  const art = room >= 94 ? paintArt(WIDE, blue, white)
+    : room >= 62 ? paintArt(MEDIUM, blue, white)
     : room >= 46 ? render(BIG, { on: '●', shade: '·', off: ' ', gap: 2, shadow: true }, paint, shade)
     : room >= 29 ? render(SMALL, { on: '●', shade: '·', off: ' ', gap: 1, shadow: false }, paint, shade)
     : [`${white('S · Y · G · N ·')} ${blue('X')}`];
@@ -91,7 +109,7 @@ export function banner(info: { urls: string[]; envAdmin: boolean; setupCode: str
     if (head.length + value.length <= width) return [head + bold(value)];
     return [`  ${label}`, `    ${bold(value)}`];
   };
-  const lines: string[] = ['', ...art.map(l => '  ' + l), '', `  ${dim(`Security Operations · v${VERSION}`)}`, rule];
+  const lines: string[] = ['', ...art.map(l => (l.trim() ? '  ' + l : '')), '', `  ${dim(`Security Operations · v${VERSION}`)}`, rule];
   for (const u of info.urls) lines.push(...wrap('Console', u));
   if (info.accountExists) lines.push(...wrap('Compte admin', 'déjà activé'));
   else if (info.envAdmin && config.admin) {
