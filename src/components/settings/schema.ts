@@ -114,7 +114,6 @@ const ALL_SECTIONS: { grp: string; items: Section[] }[] = [
         { k: 'rotate', label: 'Rotation des indices', type: 'seg', opts: ['Quotidienne', 'Hebdomadaire'], def: 'Quotidienne', planned: true },
         { k: 'replicas', label: 'Répliques', type: 'number', min: 0, max: 3, def: 1, planned: true },
         { k: 'codec', label: 'Compression', type: 'select', opts: ['zstd (recommandé)', 'LZ4 (plus rapide)', 'Aucune'], def: 'zstd (recommandé)', planned: true },
-        { k: 'cold', label: 'Archivage froid', type: 'select', opts: ['S3 compatible (OVHcloud, Scaleway)', 'Azure Blob Storage', 'NAS local (TrueNAS)', 'Désactivé'], def: 'S3 compatible (OVHcloud, Scaleway)', planned: true },
       ] },
       { title: 'Conformité', fields: [
         { k: 'pseudo', label: 'Pseudonymiser les données personnelles après', type: 'number', unit: 'jours', min: 7, max: 365, def: 90, rec: 'RGPD', planned: true },
@@ -243,7 +242,6 @@ export const ALL = SECTIONS.flatMap(g => g.items);
 
 /** Feuille de route : fonctionnalités annoncées comme prévues, jamais présentées comme disponibles. */
 export const ROADMAP: { t: string; d: string }[] = [
-  { t: 'Archivage froid', d: 'Export compressé des événements anciens vers un stockage S3 compatible.' },
   { t: 'Pseudonymisation RGPD et scellement des journaux', d: 'Masquage des données personnelles après un délai, horodatage qualifié des journaux.' },
   { t: 'Interface en anglais', d: "La console reste en français d'abord." },
 ];

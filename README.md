@@ -157,6 +157,14 @@ groupes autorisés obligatoires) et le rôle administrateur suivre un groupe de 
 restent l'accès de secours. Les actions sensibles se confirment toujours par un code TOTP Sygnx, que chaque
 compte SSO active une fois.
 
+### Archivage froid
+
+Paramètres › Rétention & indices › Archivage froid : un stockage objet compatible S3 (OVHcloud, Scaleway, AWS,
+MinIO…). Chaque jour terminé part au format ECS (NDJSON compressé, parties de 100 000 événements) avec un
+manifeste d'empreintes SHA-256 ; les événements arrivés en retard partent dans une partie de plus. Tant que
+l'archivage est actif, la rétention ne supprime que ce qui est déjà archivé. Activez le verrouillage d'objets
+(WORM) chez le fournisseur pour des archives inaltérables.
+
 ### Réponse active (CrowdSec)
 
 Paramètres › Règles & alertes › Réponse active : déclarez une machine pour Sygnx sur votre CrowdSec
@@ -191,6 +199,7 @@ Le serveur ne contacte que :
 | `timestamp.digicert.com` (ou l'autorité choisie) | Horodatage RFC 3161 des dossiers de preuves (`SYGNX_TSA=0` pour couper) | L'empreinte SHA-256 de la signature, rien d'autre |
 | Votre annuaire (Entra ID, Google, Okta…) | Authentification unique, si vous l'activez | Le code d'autorisation à échanger (le navigateur fait le reste) |
 | Votre CrowdSec (API locale) | Réponse active, si vous l'activez | L'adresse IP à bloquer, la durée et le motif |
+| Votre stockage S3 | Archivage froid, si vous l'activez | Les événements archivés (compressés) |
 | `crt.sh`, DNS | Diagnostic d'exposition d'un domaine vérifié | Le nom de domaine |
 | Vos services | Connecteurs et notifications que vous configurez | Ce que vous choisissez d'envoyer |
 
@@ -254,6 +263,7 @@ deploy/              nginx.conf, sygnx.service
 - [x] Horodatage RFC 3161 des dossiers de preuves (autorité au choix, qualifiée eIDAS possible)
 - [x] SSO OpenID Connect (Entra ID, Google Workspace, Okta, Keycloak) avec PKCE
 - [x] Réponse active encadrée : blocage d'IP par CrowdSec sur décision humaine, garde-fous et levée
+- [x] Archivage froid S3 compatible (signature V4, manifeste d'empreintes, rétention protégée)
 - [ ] Multi-organisation pour les prestataires
 - [ ] Audit de sécurité indépendant
 

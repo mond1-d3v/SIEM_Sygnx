@@ -6,6 +6,8 @@ import { Card, Toggle, Segmented, Modal } from '../ui';
 import { toast } from '../toast';
 import { api, errorText } from '../../data/api';
 import { ActiveResponseCard } from '../ActiveResponse';
+import { ArchiveSettings } from './ArchiveSettings';
+import { currentUser } from '../../data/remote';
 import { SigmaRules } from './SigmaRules';
 
 type V = number | boolean | string | string[] | number[];
@@ -87,6 +89,7 @@ export function PlatformSection({ sec }: { sec: Sec }) {
       {sec === 'rules' && <SigmaRules />}
       {sec === 'rules' && <ActiveResponseCard />}
       {sec === 'retention' && <Storage data={data} onChange={load} />}
+      {sec === 'retention' && currentUser().role === 'admin' && <ArchiveSettings />}
     </>
   );
 }

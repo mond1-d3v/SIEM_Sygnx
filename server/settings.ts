@@ -166,6 +166,9 @@ const ruleIn = (b: Record<string, unknown>) => {
 
 // ---------------------------------------------------------------- Rétention
 const DAY = 86_400_000;
+/** Condition SQL ajoutée à la purge des événements (archivage froid : ne supprimer que ce qui est archivé). */
+let purgeGuard: () => string = () => '';
+export const setPurgeGuard = (f: () => string) => { purgeGuard = f; };
 function chunkDelete(sql: string, ...args: (number | string)[]) {
   let total = 0;
   for (let i = 0; i < 200; i++) { const r = db.prepare(sql + ' LIMIT 5000)').run(...args); total += Number(r.changes); if (Number(r.changes) < 5000) break; }
@@ -177,8 +180,8 @@ export function purge(): Record<string, number> {
   if (r.legalHold) return {};
   const lvl = 7;
   const out = {
-    alerts: chunkDelete('DELETE FROM events WHERE id IN (SELECT id FROM events WHERE rlevel >= ? AND ts < ?', lvl, now - (r.alertsDays as number) * DAY),
-    events: chunkDelete('DELETE FROM events WHERE id IN (SELECT id FROM events WHERE rlevel < ? AND ts < ?', lvl, now - (r.eventsDays as number) * DAY),
+    alerts: chunkDelete(`DELETE FROM events WHERE id IN (SELECT id FROM events WHERE rlevel >= ? AND ts < ?${purgeGuard()}`, lvl, now - (r.alertsDays as number) * DAY),
+    events: chunkDelete(`DELETE FROM events WHERE id IN (SELECT id FROM events WHERE rlevel < ? AND ts < ?${purgeGuard()}`, lvl, now - (r.eventsDays as number) * DAY),
     metrics: Number(db.prepare('DELETE FROM metrics WHERE ts < ?').run(now - (r.metricsDays as number) * DAY).changes),
     jobs: Number(db.prepare("DELETE FROM jobs WHERE status IN ('done', 'failed') AND finished_at < ?").run(now - (r.jobsDays as number) * DAY).changes),
     scans: 0,
