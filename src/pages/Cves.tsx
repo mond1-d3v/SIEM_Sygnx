@@ -35,6 +35,9 @@ export default function Cves() {
   const [sync, setSync] = useState(false);
   const [tab, setTab] = useState<'fleet' | 'kev' | 'lookup'>('fleet');
   const [lookupId, setLookupId] = useState<string | undefined>();
+  const [, bump] = useState(0);
+  // Démo : une CVE dont la correction est vérifiée disparaît de la liste (et des compteurs des autres pages).
+  const resolveDemo = (id: string) => { const i = cves.findIndex(c => c.id === id); if (i >= 0) cves.splice(i, 1); bump(n => n + 1); };
   useRemote();
   const feeds = adState.feeds;
   const admin = DEMO || remoteState().me?.role === 'admin';
@@ -98,7 +101,7 @@ export default function Cves() {
 
       {open && (
         <Modal wide title={<span className="mono">{open.id}</span>} icon={<IconTile color={sevOf(open.cvss)[2]}><Bug size={17} /></IconTile>} onClose={() => setOpen(null)}
-          footer={!DEMO ? <>{/^CVE-/.test(open.id) && <button className="btn" onClick={() => { setLookupId(open.id); setTab('lookup'); setOpen(null); }}><Search size={15} />Fiche complète</button>}{/^CVE-/.test(open.id) && <a className="btn" href={`https://nvd.nist.gov/vuln/detail/${open.id}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} />Fiche NVD</a>}<button className="btn primary" onClick={() => { setFix(open); setOpen(null); }}><Wand2 size={15} />Corriger</button></> : <><button className="btn"><ExternalLink size={15} />Fiche NVD</button><button className="btn primary" onClick={() => { record({ category: 'remediation', action: `Mise à jour planifiée pour ${open.id} (version ${open.fixed})`, target: open.machines.join(', ') }); toast(`Mise à jour vers ${open.fixed} planifiée sur ${open.machines.length} machine(s)`); setOpen(null); }}><Wand2 size={15} />Appliquer le correctif</button></>}>
+          footer={<>{!DEMO && /^CVE-/.test(open.id) && <button className="btn" onClick={() => { setLookupId(open.id); setTab('lookup'); setOpen(null); }}><Search size={15} />Fiche complète</button>}{/^CVE-/.test(open.id) && <a className="btn" href={`https://nvd.nist.gov/vuln/detail/${open.id}`} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} />Fiche NVD</a>}<button className="btn primary" onClick={() => { setFix(open); setOpen(null); }}><Wand2 size={15} />Corriger</button></>}>
           <p style={{ marginTop: 0, fontWeight: 600 }}>{open.title}</p>
           <div className="grid" style={{ gridTemplateColumns: 'repeat(4,1fr)', gap: 10, marginBottom: 16 }}>
             <div className="stat-mini"><span className="l">{(open as LiveCve).estimated ? 'Gravité (estimée)' : 'CVSS (NVD)'}</span><span className="v" style={{ color: sevOf(open.cvss)[2] }}>{open.cvss}</span></div>
@@ -111,7 +114,7 @@ export default function Cves() {
           <div className="list">{open.machines.map(n => { const m = machines.find(x => x.name === n); if (!m) return null; return <div className="list-row" key={n}><MachineAvatar m={m} size={32} /><div className="grow" style={{ marginLeft: 4 }}><div className="t">{m.name}</div><div className="s">{m.osLabel} · {m.ip}</div></div><span className="mono faint" style={{ fontSize: 12 }}>{open.pkg} → {open.fixed}</span></div>; })}</div>
         </Modal>
       )}
-      {fix && <LiveFixModal title={`Corriger ${fix.id}`} detail={`${fix.title} — correctif : ${fix.fixed}.`} command={fixCommand(fix)} assets={fix.machines} needsRoot onClose={() => setFix(null)} />}
+      {fix && <LiveFixModal title={`Corriger ${fix.id}`} detail={`${fix.title} — correctif : ${fix.fixed}.`} command={fixCommand(fix)} assets={fix.machines} needsRoot kind="cve" fkey={fix.id} onVerified={ok => { if (ok && DEMO) resolveDemo(fix.id); }} onClose={() => setFix(null)} />}
     </>
   );
 }

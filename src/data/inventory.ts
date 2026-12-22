@@ -1,9 +1,11 @@
 // Inventaire modifiable : machines (nom, IP, site, zone) et zones réseau.
-// Les données d'origine (mock.ts) ne sont jamais modifiées : seules les surcharges sont enregistrées,
-// ce qui permet de revenir à l'état initial. Phase 2 : ces modifications passeront par l'API (CMDB).
+// Seules les surcharges sont enregistrées, ce qui permet de revenir à l'état initial. Espace réel : document partagé
+// conservé par le serveur (toute l'équipe voit la même cartographie) ; le nom et l'adresse IP d'une machine équipée
+// d'un agent sont changés sur la machine elle-même (voir IdentityApply), les surcharges ne servent qu'aux autres équipements.
+// Démo : les surcharges sont appliquées à l'ensemble des données (toutes les pages affichent le nouveau nom).
 import { useMemo } from 'react';
-import { machines as base, DEMO, type Machine } from './mock';
-import { persisted, useStore } from '../lib/persisted';
+import { machines as base, cves, findings, DEMO, type Machine } from './mock';
+import { shared, useStore } from '../lib/persisted';
 import { isPlainObject } from '../security/storage';
 
 export type Gateway = 'core' | 'vpn';
@@ -85,14 +87,52 @@ export function autoZone(site: string, ips: string[], index: number): ZoneDef {
   const label = (site && LABEL_RE.test(site) ? site : 'Réseau local').slice(0, 40);
   return { id: autoZoneId(site), label, ...(site && SITE_RE.test(site) ? { site } : {}), subnets, gateway: 'core', color: ZONE_COLORS[index % ZONE_COLORS.length] };
 }
-export const inventory = persisted<Inventory>('vigilo-inventory', isInventory, initialInventory);
+export const inventory = shared<Inventory>('inventory', isInventory, initialInventory);
+
+/** Démo : valeurs d'origine des machines, pour appliquer les surcharges partout et pouvoir revenir en arrière. */
+const ORIG = new Map<string, { name: string; ip: string; site: string }>();
+const origOf = (m: Machine) => {
+  if (!DEMO) return m;
+  let o = ORIG.get(m.id);
+  if (!o) { o = { name: m.name, ip: m.ip, site: m.site }; ORIG.set(m.id, o); }
+  return o;
+};
+function applyDemo(inv: Inventory) {
+  const names = new Map<string, string>();
+  for (const m of base) {
+    const o = origOf(m), e = inv.machines[m.id] ?? {};
+    const name = e.name ?? o.name;
+    if (name !== m.name) names.set(m.name, name);
+    m.name = name; m.ip = e.ip ?? o.ip; m.site = e.site ?? o.site;
+  }
+  if (!names.size) return;
+  const ren = (a: string) => names.get(a) ?? a;
+  for (const c of cves) c.machines = c.machines.map(ren);
+  for (const f of findings) f.assets = f.assets.map(ren);
+}
+if (DEMO) { applyDemo(inventory.get()); inventory.subscribe(() => applyDemo(inventory.get())); }
+
+/**
+ * Zones affichées : celles de l'inventaire, plus (espace réel) une zone automatique pour chaque site remonté par
+ * les agents qui n'en a pas encore. Calculées à l'affichage : rien n'est enregistré tant qu'un administrateur ne
+ * modifie pas la cartographie.
+ */
+export function effectiveZones(inv: Inventory): ZoneDef[] {
+  if (DEMO) return inv.zones;
+  const sites = new Map<string, string[]>();
+  for (const m of base) { const e = inv.machines[m.id]; if (e?.zone !== undefined) continue; const site = e?.site ?? m.site ?? ''; sites.set(site, [...(sites.get(site) ?? []), m.ip]); }
+  const missing = [...sites.entries()].filter(([site]) => !inv.zones.some(z => z.id === autoZoneId(site)));
+  return [...inv.zones, ...missing.map(([site, ips], i) => autoZone(site, ips, inv.zones.length + i))].slice(0, 30);
+}
 
 export function resolve(inv: Inventory): Asset[] {
+  const zones = effectiveZones(inv);
   return base.map(m => {
     const e = inv.machines[m.id] ?? {};
     let zone = e.zone !== undefined ? e.zone : DEMO ? DEFAULT_ZONE_OF[m.id] ?? null : autoZoneId(m.site ?? '');
-    if (zone && !inv.zones.some(z => z.id === zone)) zone = null; // zone supprimée
-    return { ...m, name: e.name ?? m.name, ip: e.ip ?? m.ip, site: e.site ?? m.site, zone, origName: m.name };
+    if (zone && !zones.some(z => z.id === zone)) zone = null; // zone supprimée
+    const o = origOf(m);
+    return { ...m, name: e.name ?? o.name, ip: e.ip ?? o.ip, site: e.site ?? o.site, zone, origName: o.name };
   });
 }
 

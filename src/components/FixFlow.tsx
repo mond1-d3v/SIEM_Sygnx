@@ -2,11 +2,11 @@
 // Utilisé par Posture, Audit Active Directory et Résilience rançongiciel.
 import { currentUser } from '../data/remote';
 import { useEffect, useState } from 'react';
-import { Wand2, ShieldCheck, KeyRound, Smartphone, User, Crown, Lock, FlaskConical, Undo2, RotateCcw, AlertTriangle, Copy, CheckCircle2 } from 'lucide-react';
+import { Wand2, ShieldCheck, KeyRound, Smartphone, User, Crown, Lock, FlaskConical, Undo2, RotateCcw, AlertTriangle, Copy } from 'lucide-react';
 import { toast } from './toast';
 import { machines } from '../data/mock';
-import { api } from '../data/api';
 import { Modal, Segmented, IconTile, OtpInput } from './ui';
+import { VerifyModal, type VerifyKind } from './VerifyFlow';
 import { record, type Category } from '../activity/journal';
 import type { Plan } from '../data/remediation';
 
@@ -159,23 +159,17 @@ export function AppliedRow({ title, at, by, mode, rolledBack, onRollback }: { ti
  * n'acceptent qu'une liste blanche de tâches) : on donne la commande exacte à lancer, puis on demande aux agents
  * concernés une revérification. Le constat ne disparaît que lorsque l'agent confirme la correction.
  */
-export function LiveFixModal({ title, detail, command, assets, needsRoot, onClose }: { title: string; detail?: string; command: string; assets: string[]; needsRoot: boolean; onClose: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState<number | null>(null);
+export function LiveFixModal({ title, detail, command, assets, needsRoot, onClose, kind, fkey, onVerified, evaluate }: {
+  title: string; detail?: string; command: string; assets: string[]; needsRoot: boolean; onClose: () => void;
+  kind: VerifyKind; fkey: string; onVerified?: (ok: boolean) => void; evaluate?: () => { ok: boolean; detail?: string };
+}) {
+  const [verifying, setVerifying] = useState(false);
   const windows = assets.some(a => machines.find(m => m.name === a)?.os === 'windows');
-  const recheck = () => {
-    const targets = machines.filter(m => assets.includes(m.name));
-    setBusy(true);
-    void Promise.allSettled(targets.map(m => api(`/api/agents/${m.id}/jobs`, { body: { action: 'refresh' } }))).then(res => {
-      const ok = res.filter(r => r.status === 'fulfilled').length;
-      setSent(ok); setBusy(false);
-      record({ category: 'remediation', action: `Revérification demandée : ${title}`, target: assets.join(', '), result: 'info' });
-      if (!ok) toast('Revérification impossible (droits administrateur requis ou agents indisponibles).', 'crit');
-    });
-  };
+  const admin = currentUser().role === 'admin';
+  if (verifying) return <VerifyModal kind={kind} fkey={fkey} title={title} assets={assets} evaluate={evaluate} onDone={onVerified} onClose={() => { setVerifying(false); onClose(); }} />;
   return (
     <Modal wide title={title} icon={<IconTile color="var(--accent)"><Wand2 size={17} /></IconTile>} onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>Fermer</button><button className="btn primary" disabled={busy || sent !== null} onClick={recheck}><ShieldCheck size={15} />{sent !== null ? 'Revérification demandée' : 'J’ai corrigé : revérifier'}</button></>}>
+      footer={<><button className="btn" onClick={onClose}>Fermer</button><button className="btn primary" disabled={!admin} title={admin ? undefined : 'Réservé aux administrateurs'} onClick={() => setVerifying(true)}><ShieldCheck size={15} />J’ai corrigé : revérifier</button></>}>
       {detail && <p className="muted" style={{ marginTop: 0 }}>{detail}</p>}
       <div className="field"><label>Machines concernées</label><div className="row wrap" style={{ gap: 6 }}>{assets.map(a => <span key={a} className="badge">{a}</span>)}</div></div>
       <div className="field"><label>Commande à exécuter {needsRoot ? (windows ? '(PowerShell administrateur)' : '(en root ou avec sudo)') : ''}</label>
@@ -183,7 +177,6 @@ export function LiveFixModal({ title, detail, command, assets, needsRoot, onClos
         <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => navigator.clipboard?.writeText(command).then(() => toast('Commande copiée', 'info'), () => toast('Copie impossible', 'crit'))}><Copy size={13} />Copier la commande</button>
       </div>
       <div className="fix-rollback"><Lock size={15} /><div><b>Pourquoi Sygnx ne l’exécute pas lui-même</b><div className="muted">Par sécurité, les agents n’acceptent aucune commande arbitraire depuis la console : une console compromise ne peut pas prendre la main sur vos machines. Vérifiez la commande, appliquez-la, puis demandez la revérification.</div></div></div>
-      {sent !== null && <div className="onb-ok" style={{ marginTop: 12 }}><CheckCircle2 size={15} />{sent} agent(s) vont refaire leurs contrôles : le constat disparaîtra d’ici une minute s’il est corrigé.</div>}
     </Modal>
   );
 }

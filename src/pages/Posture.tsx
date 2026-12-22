@@ -105,7 +105,7 @@ export default function Posture() {
           </div>
         </Card>
       </div>
-      {guide && <LiveFixModal title={guide.fix} detail={guide.detail} command={guide.command} assets={guide.assets} needsRoot={guide.needsRoot} onClose={() => setGuide(null)} />}
+      {guide && <LiveFixModal title={guide.fix} detail={guide.detail} command={guide.command} assets={guide.assets} needsRoot={guide.needsRoot} kind="check" fkey={guide.id} onClose={() => setGuide(null)} />}
       {fixing && <FixModal spec={specOf(fixing)} onClose={() => setFixing(null)} onApplied={(mode) => { applyFix({ key: 'posture:' + fixing.id, title: fixing.fix, source: 'posture', by: getSession()?.user ?? 'inconnu', mode }); toast(`Correctif appliqué : +${fixing.impact} pts`); }} />}
       {undo && <RollbackModal title={undo.fix} plan={POSTURE_PLANS[undo.id]} assets={undo.assets} category="remediation" onClose={() => setUndo(null)} onDone={() => { rollbackFix('posture:' + undo.id); toast(`Retour arrière effectué : -${undo.impact} pts`, 'info'); }} />}
     </>

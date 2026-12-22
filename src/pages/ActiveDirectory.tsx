@@ -5,10 +5,10 @@ import { scoreColor } from '../components/meta';
 import { toast } from '../components/toast';
 import { FixModal, RollbackModal, AppliedRow, LiveFixModal } from '../components/FixFlow';
 import { DEMO } from '../data/mock';
-import { ago } from '../data/remote';
+import { ago, adState } from '../data/remote';
 import { EmptyState, DeployButton } from '../components/DeployAgents';
 import { applyFix, rollbackFix, useRemediationLog } from '../data/remediation';
-import { AD_CATS, useAd, type AdIssue } from '../data/ad';
+import { AD_CATS, useAd, issuesFrom, type AdIssue } from '../data/ad';
 import { getSession } from '../security/session';
 import { record } from '../activity/journal';
 import { downloadReport, esc, badge, type ReportFormat } from '../lib/report';
@@ -98,7 +98,8 @@ export default function ActiveDirectory() {
         </Card>
       </div>
       </>}
-      {fixing && !DEMO && <LiveFixModal title={fixing.fix} detail={fixing.detail} command={fixing.command} assets={fixing.assets} needsRoot onClose={() => setFixing(null)} />}
+      {fixing && !DEMO && <LiveFixModal title={fixing.fix} detail={fixing.detail} command={fixing.command} assets={fixing.assets} needsRoot kind="ad" fkey={fixing.id}
+        evaluate={() => { const f = adState.facts; const still = f && !f.error ? issuesFrom(f).find(x => x.id === fixing.id) : undefined; return still ? { ok: false, detail: still.detail } : { ok: true }; }} onClose={() => setFixing(null)} />}
       {fixing && DEMO && <FixModal spec={spec(fixing)} onClose={() => setFixing(null)} onApplied={mode => { applyFix({ key: 'ad:' + fixing.id, title: fixing.fix, source: 'ad', by: getSession()?.user ?? 'inconnu', mode }); toast(`Anomalie corrigée : +${fixing.points} pts`); }} />}
       {undo && <RollbackModal title={undo.fix} plan={undo.plan} assets={undo.assets} category="identity" onClose={() => setUndo(null)} onDone={() => { rollbackFix('ad:' + undo.id); toast('Retour arrière effectué', 'info'); }} />}
     </>

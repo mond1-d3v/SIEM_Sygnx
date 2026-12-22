@@ -16,6 +16,7 @@ const base = `http://127.0.0.1:${port}`;
 let srv: ChildProcess;
 let code = '';
 let cookie = '', csrf = '';
+let adminSecret = '';
 
 function totp(secretB32: string, step: number) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -127,6 +128,7 @@ test('activation du premier administrateur (mot de passe + TOTP)', async () => {
   const b = await req('/api/auth/activate/begin', { body: { code }, auth: false });
   assert.equal(b.status, 200, b.text);
   const secret = String(b.json.secret);
+  adminSecret = secret;
   const weak = await req('/api/auth/activate/finish', { body: { code, login: 'admin.test', name: 'Admin Test', password: 'court', otp: totp(secret, Math.floor(Date.now() / 30_000)) }, auth: false });
   assert.equal(weak.status, 400);
   const f = await fetch(base + '/api/auth/activate/finish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, login: 'admin.test', name: 'Admin Test', org: 'Test SAS', password: 'Tr3s-Long-Mot-De-Passe!', otp: totp(secret, Math.floor(Date.now() / 30_000)) }) });
@@ -253,6 +255,100 @@ test('NIS2 : clôture après le rapport final, plus de modification possible', a
   assert.equal((await req(`/api/incidents/${incId}/nis2/stage`, { body: { stage: 'final', ref: 'RF-1' } })).status, 200);
   assert.equal((await req(`/api/incidents/${incId}/nis2`, { body: { info: { measures: 'x' } } })).status, 409);
   assert.equal((await req(`/api/incidents/${incId}/nis2/stage`, { body: { stage: 'early', undo: true } })).status, 409);
+});
+
+// ---------------------------------------------------------------- Agent : revérification après correctif, changement d'identité
+async function agentReq(auth: string, body: unknown) {
+  const r = await fetch(base + '/api/agent/report', { method: 'POST', headers: { 'content-type': 'application/json', authorization: auth }, body: JSON.stringify(body) });
+  return { status: r.status, json: await r.json() as { jobs?: { id: string; action: string }[] } };
+}
+const HOST = { hostname: 'srv-e2e', platform: 'linux', osName: 'Debian 12', kind: 'vm', ip: '10.9.0.10' };
+let agentAuth = '';
+
+test('revérification : demande aux agents, suivi jusqu\'au verdict (corrigé / toujours ouvert)', async () => {
+  const t = await req('/api/enroll-tokens', { body: { label: 'e2e', hours: 1, maxUses: 1 } });
+  assert.equal(t.status, 200, t.text);
+  const e = await fetch(base + '/api/agent/enroll', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: t.json.token, host: HOST, agent: { version: '1.3.0' } }) });
+  const ej = await e.json() as { agentId: string; secret: string };
+  assert.equal(e.status, 200, JSON.stringify(ej));
+  agentAuth = `Bearer ${ej.agentId}.${ej.secret}`;
+  const fail = [{ id: 'lnx.ssh.root', status: 'fail', detail: 'PermitRootLogin yes' }];
+  assert.equal((await agentReq(agentAuth, { agent: { version: '1.3.0' }, host: HOST, checks: fail })).status, 200);
+
+  // Entrées refusées.
+  assert.equal((await req('/api/verify', { body: { kind: 'check', key: 'lnx.ssh.root', assets: ['inconnue'] } })).status, 404);
+  assert.equal((await req('/api/verify', { body: { kind: 'check', key: 'controle.inexistant', assets: ['srv-e2e'] } })).status, 400);
+  assert.equal((await req('/api/verify', { body: { kind: 'shell', key: 'x', assets: ['srv-e2e'] } })).status, 400);
+  assert.equal((await req('/api/verify', { body: { kind: 'cve', key: '../../etc', assets: ['srv-e2e'] } })).status, 400);
+  assert.equal((await req('/api/verify/vf_inexistant')).status, 404);
+
+  // 1) L'administrateur a corrigé : l'agent confirme.
+  const v = await req('/api/verify', { body: { kind: 'check', key: 'lnx.ssh.root', assets: ['srv-e2e'] } });
+  assert.equal(v.status, 200, v.text);
+  let st = await req(`/api/verify/${String(v.json.id)}`);
+  assert.equal(st.json.state, 'pending');
+  const r1 = await agentReq(agentAuth, { agent: { version: '1.3.0' } });
+  const job = r1.json.jobs?.find(j => j.action === 'refresh');
+  assert.ok(job, 'tâche de revérification transmise à l\'agent');
+  await agentReq(agentAuth, { agent: { version: '1.3.0' }, host: HOST, checks: [{ id: 'lnx.ssh.root', status: 'pass' }], jobResults: [{ id: job.id, exitCode: 0, output: 'ok' }] });
+  st = await req(`/api/verify/${String(v.json.id)}`);
+  assert.equal(st.json.state, 'done'); assert.equal(st.json.ok, true);
+  assert.equal((st.json.machines as { state: string }[])[0].state, 'fixed');
+
+  // 2) Correctif mal appliqué : verdict négatif, commandes de vérification et causes fréquentes.
+  await agentReq(agentAuth, { agent: { version: '1.3.0' }, host: HOST, checks: fail });
+  const v2 = await req('/api/verify', { body: { kind: 'check', key: 'lnx.ssh.root', assets: ['srv-e2e'] } });
+  const r2 = await agentReq(agentAuth, { agent: { version: '1.3.0' } });
+  const job2 = r2.json.jobs!.find(j => j.action === 'refresh')!;
+  await agentReq(agentAuth, { agent: { version: '1.3.0' }, host: HOST, checks: fail, jobResults: [{ id: job2.id, exitCode: 0, output: 'ok' }] });
+  const st2 = await req(`/api/verify/${String(v2.json.id)}`);
+  assert.equal(st2.json.state, 'done'); assert.equal(st2.json.ok, false);
+  const m2 = (st2.json.machines as { state: string; detail: string }[])[0];
+  assert.equal(m2.state, 'open'); assert.match(m2.detail, /PermitRootLogin/);
+  assert.match(JSON.stringify(st2.json.verify), /sshd -T/);
+  assert.ok((st2.json.hints as string[]).length >= 2);
+
+  // 3) L'agent signale un échec d'exécution.
+  const v3 = await req('/api/verify', { body: { kind: 'check', key: 'lnx.ssh.root', assets: ['srv-e2e'] } });
+  const job3 = (await agentReq(agentAuth, { agent: { version: '1.3.0' } })).json.jobs!.find(j => j.action === 'refresh')!;
+  await agentReq(agentAuth, { agent: { version: '1.3.0' }, jobResults: [{ id: job3.id, exitCode: 1, output: 'erreur de collecte' }] });
+  const st3 = await req(`/api/verify/${String(v3.json.id)}`);
+  assert.equal((st3.json.machines as { state: string }[])[0].state, 'failed');
+  assert.ok((st3.json.agentCommands as string[]).some(c => /systemctl status sygnx-agent/.test(c)));
+});
+
+test('changement de nom et d\'adresse IP : validé, confirmé par TOTP, appliqué par l\'agent un changement à la fois', async () => {
+  const id = /Bearer (ag_[^.]+)\./.exec(agentAuth)![1];
+  const step = Math.floor(Date.now() / 30_000);
+  for (const [body, status] of [
+    [{ hostname: 'Avec Espace', otp: '000000' }, 400], [{ hostname: '-tiret', otp: '000000' }, 400], [{ hostname: 'a'.repeat(64), otp: '000000' }, 400],
+    [{ ip: '10.9.0.256', otp: '000000' }, 400], [{ ip: '10.9.0.010', otp: '000000' }, 400], [{ ip: '10.9.0.10; reboot', otp: '000000' }, 400],
+    [{ hostname: 'srv-e2e', ip: '10.9.0.10', otp: '000000' }, 400],
+  ] as const) assert.equal((await req(`/api/agents/${id}/identity`, { body })).status, status, JSON.stringify(body));
+  assert.equal((await req(`/api/agents/${id}/identity`, { body: { hostname: 'srv-e2e-2', otp: '123456' } })).status, 401, 'code TOTP faux');
+  assert.equal((await req('/api/agents/ag_inexistant/identity', { body: { hostname: 'x', otp: '000000' } })).status, 404);
+  // Agent trop ancien pour appliquer le changement.
+  await agentReq(agentAuth, { agent: { version: '1.2.1' } });
+  assert.equal((await req(`/api/agents/${id}/identity`, { body: { hostname: 'srv-e2e-2', otp: totp(adminSecret, step + 1) } })).status, 409);
+  await agentReq(agentAuth, { agent: { version: '1.3.0' } });
+  const ok = await req(`/api/agents/${id}/identity`, { body: { hostname: 'srv-e2e-2', ip: '10.9.0.42', otp: totp(adminSecret, step + 1) } });
+  assert.equal(ok.status, 200, ok.text);
+  const jobs = ok.json.jobs as { id: string; action: string }[];
+  assert.deepEqual(jobs.map(j => j.action), ['hostname', 'ip']);
+  // Le même code ne peut pas resservir.
+  assert.equal((await req(`/api/agents/${id}/identity`, { body: { hostname: 'srv-e2e-3', otp: totp(adminSecret, step + 1) } })).status, 409, 'changement déjà en cours');
+  // Un seul changement d'identité transmis à la fois.
+  const r1 = await agentReq(agentAuth, { agent: { version: '1.3.0' } });
+  assert.deepEqual(r1.json.jobs!.filter(j => j.action.startsWith('set-')).map(j => j.action), ['set-hostname:srv-e2e-2']);
+  assert.equal((await agentReq(agentAuth, { agent: { version: '1.3.0' } })).json.jobs!.filter(j => j.action.startsWith('set-')).length, 0);
+  // Dès que l'agent a rendu compte du nom, la réponse lui transmet le changement d'adresse.
+  const r2 = await agentReq(agentAuth, { agent: { version: '1.3.0' }, host: { ...HOST, hostname: 'srv-e2e-2' }, jobResults: [{ id: jobs[0].id, exitCode: 0, output: 'Nom de la machine : srv-e2e → srv-e2e-2.' }] });
+  assert.deepEqual(r2.json.jobs!.map(j => j.action), ['set-ip:10.9.0.42']);
+  await agentReq(agentAuth, { agent: { version: '1.3.0' }, host: { ...HOST, hostname: 'srv-e2e-2', ip: '10.9.0.42' }, jobResults: [{ id: jobs[1].id, exitCode: 0, output: 'Adresse appliquée et vérifiée.' }] });
+  const j = await req(`/api/jobs/${jobs[1].id}`);
+  assert.equal(j.json.status, 'done'); assert.equal(j.json.hostname, 'srv-e2e-2'); assert.equal(j.json.ip, '10.9.0.42');
+  const audit = await req('/api/audit/search?q=srv-e2e');
+  assert.match(audit.text, /Nom de machine changé : srv-e2e → srv-e2e-2/);
 });
 
 test('force brute sur la connexion : limitée (429)', async () => {

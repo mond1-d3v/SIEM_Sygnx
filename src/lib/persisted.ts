@@ -41,13 +41,18 @@ export function useStore<T>(s: Persisted<T>): T {
 export function shared<T>(key: string, isValid: (v: unknown) => v is T, initial: () => T): Persisted<T> {
   if (isDemo()) return persisted(`demo-shared:${key}`, isValid, initial);
   let value = initial(), loaded = false, timer: ReturnType<typeof setTimeout> | undefined;
+  // Modifications demandées avant la première lecture : rejouées sur la valeur du serveur, pour ne jamais
+  // écraser le document de l'équipe avec une valeur initiale vide.
+  let pending: ((p: T) => T)[] = [];
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach(l => l());
   const load = () => {
     void api<{ value: unknown }>(`/api/kv/${key}`).then(r => {
-      loaded = true;
-      if (r.value !== null && isValid(r.value)) { value = r.value; emit(); }
-    }, () => undefined);
+      const first = !loaded; loaded = true;
+      if (r.value !== null && isValid(r.value)) value = r.value;
+      if (first && pending.length) { for (const f of pending) value = f(value); pending = []; clearTimeout(timer); timer = setTimeout(save, 300); }
+      emit();
+    }, () => { if (!loaded) { loaded = true; pending = []; } });
   };
   const save = () => {
     void api(`/api/kv/${key}`, { body: { value } }).catch((e: unknown) => window.dispatchEvent(new CustomEvent('sygnx:kv-error', { detail: e })));
@@ -55,8 +60,10 @@ export function shared<T>(key: string, isValid: (v: unknown) => v is T, initial:
   const store: Persisted<T> = {
     get: () => value,
     set: next => {
-      value = typeof next === 'function' ? (next as (p: T) => T)(value) : next;
+      const f = typeof next === 'function' ? (next as (p: T) => T) : () => next;
+      value = f(value);
       emit();
+      if (!loaded) { pending.push(f); if (!listeners.size) load(); return; }
       clearTimeout(timer); timer = setTimeout(save, 300);
     },
     subscribe: l => { if (!loaded && !listeners.size) load(); listeners.add(l); return () => { listeners.delete(l); }; },

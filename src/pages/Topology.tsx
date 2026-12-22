@@ -6,10 +6,11 @@ import { scoreColor, kindMeta } from '../components/meta';
 import { toast } from '../components/toast';
 import { MachineAvatar, StatusLabel } from '../components/machine';
 import { cves, findings, machines as fleet, DEMO } from '../data/mock';
-import { useRemote, refresh } from '../data/remote';
+import { useRemote, refresh, currentUser } from '../data/remote';
 import { EmptyFleet } from '../components/DeployAgents';
+import { IdentityApply } from '../components/IdentityApply';
 import {
-  useAssets, useInventory, inventory, initialInventory, autoZone, autoZoneId, HOST_OF, PEERS, ZONE_COLORS, HOSTNAME_RE, SITE_RE, LABEL_RE,
+  useAssets, useInventory, inventory, initialInventory, effectiveZones, HOST_OF, PEERS, ZONE_COLORS, HOSTNAME_RE, SITE_RE, LABEL_RE,
   parseIPv4, parseCidr, inCidr, nextFreeIp, ipToStr, resolve, type Asset, type ZoneDef, type Gateway, type Inventory,
 } from '../data/inventory';
 import { persisted, useStore } from '../lib/persisted';
@@ -123,6 +124,8 @@ export default function Topology() {
   const live = useLive();
   const openInc = useOpenIncidents();
   const remote = useRemote();
+  // Espace réel : l'inventaire est partagé par l'équipe, seuls les administrateurs le modifient.
+  const canEdit = DEMO || currentUser().role === 'admin';
   const assets = useAssets();
   const inv = useInventory();
   const stored = useStore(layoutStore);
@@ -140,22 +143,12 @@ export default function Topology() {
   const drag = useRef<Drag | null>(null);
   const [motion] = useState(motionEnabled);
 
-  // Espace réel : chaque nouveau site remonté par les agents reçoit sa zone (l'utilisateur peut ensuite la modifier).
-  useEffect(() => {
-    if (DEMO) return;
-    const inv0 = inventory.get();
-    const sites = new Map<string, string[]>();
-    for (const m of fleet) { const e = inv0.machines[m.id]; if (e?.zone !== undefined) continue; const site = e?.site ?? m.site ?? ''; sites.set(site, [...(sites.get(site) ?? []), m.ip]); }
-    const missing = [...sites.entries()].filter(([site]) => !inv0.zones.some(z => z.id === autoZoneId(site)));
-    if (missing.length) inventory.set(v => ({ ...v, zones: [...v.zones, ...missing.map(([site, ips], i) => autoZone(site, ips, v.zones.length + i))].slice(0, 30) }));
-  }, [remote.version]);
-
   // Le magasin peut changer ailleurs (autre onglet, réinitialisation) : on resynchronise hors glisser-déposer.
   const [seen, setSeen] = useState(stored);
   if (stored !== seen) { setSeen(stored); setLayout(stored); }
   useEffect(() => { const f = () => setFull(document.fullscreenElement === wrap.current); document.addEventListener('fullscreenchange', f); return () => document.removeEventListener('fullscreenchange', f); }, []);
 
-  const zones = inv.zones;
+  const zones = useMemo(() => effectiveZones(inv), [inv, remote.version]); // eslint-disable-line react-hooks/exhaustive-deps
   const layout = useMemo(() => normalize(raw, assets, zones), [raw, assets, zones]);
   const H = canvasHeight(layout);
   const byId = useMemo(() => Object.fromEntries(assets.map(a => [a.id, a])), [assets]);
@@ -226,7 +219,15 @@ export default function Topology() {
   const linksOf = (id: string, list = links) => list.filter(l => l.a === id || l.b === id);
   const commitLayout = (l: Layout) => { setLayout(l); setSeen(l); layoutStore.set(l); };
 
-  const saveMachine = (m: Asset, next: { name: string; ip: string; site: string; zone: string | null }) => {
+  type Next = { name: string; ip: string; site: string; zone: string | null };
+  const [identity, setIdentity] = useState<{ m: Asset; next: Next } | null>(null);
+  const saveMachine = (m: Asset, next: Next) => {
+    // Démo : les pare-feu et NAS sont supervisés par syslog, sans agent (comme dans la réalité).
+    const agentMachine = DEMO ? !['firewall', 'nas'].includes(m.kind) : !!m.agent;
+    if (agentMachine && (next.name !== m.name || next.ip !== m.ip)) { setEditM(null); setIdentity({ m, next }); return; }
+    commitMachine(m, next);
+  };
+  const commitMachine = (m: Asset, next: Next) => {
     const zl = (id: string | null) => zones.find(z => z.id === id)?.label ?? 'Hors zone';
     const ch = diff({ name: m.name, ip: m.ip, site: m.site, zone: zl(m.zone) }, { name: next.name, ip: next.ip, site: next.site, zone: zl(next.zone) }, { name: 'Nom', ip: 'Adresse IP', site: 'Site', zone: 'Zone' });
     if (!ch.length) { setEditM(null); return; }
@@ -260,7 +261,7 @@ export default function Topology() {
     if (z && applySite && next.site && next.site !== z.site) {
       for (const a of members) if (a.site !== next.site) { machinesEdit[a.id] = { ...machinesEdit[a.id], site: next.site }; siteChanges.push(`Site de ${a.name} : ${a.site} → ${next.site}`); }
     }
-    inventory.set({ ...inv, machines: machinesEdit, zones: z ? inv.zones.map(x => (x.id === z.id ? next : x)) : [...inv.zones, next] });
+    inventory.set({ ...inv, machines: machinesEdit, zones: z ? zones.map(x => (x.id === z.id ? next : x)) : [...zones, next] });
     const gw = (g: Gateway) => (g === 'core' ? 'Cœur de réseau' : 'VPN site-à-site');
     record({ category: 'inventory', action: z ? `Modification de la zone « ${z.label} »` : `Création de la zone « ${next.label} »`, target: next.label,
       changes: [...diff(z ? { label: z.label, site: z.site, subnets: z.subnets, gateway: gw(z.gateway) } : {}, { label: next.label, site: next.site, subnets: next.subnets, gateway: gw(next.gateway) },
@@ -269,7 +270,7 @@ export default function Topology() {
     setSel('zone:' + next.id); setEditZ(null);
   };
   const deleteZone = (z: ZoneDef) => {
-    inventory.set({ ...inv, zones: inv.zones.filter(x => x.id !== z.id) });
+    inventory.set({ ...inv, zones: zones.filter(x => x.id !== z.id) });
     const rest = { ...layout.zones }; delete rest[z.id]; commitLayout({ ...layout, zones: rest });
     record({ category: 'inventory', action: `Suppression de la zone « ${z.label} »`, target: z.label });
     toast(`Zone « ${z.label} » supprimée`, 'crit'); setSel(null); setEditZ(null);
@@ -316,7 +317,7 @@ export default function Topology() {
         <div><h1 className="page-title">Cartographie de l'infrastructure<Help text={PAGE_HELP.topology} label="Cartographie de l'infrastructure" /></h1><p className="page-sub">Glissez les zones et les machines, agrandissez une zone par son coin, cliquez sur un élément pour le modifier</p></div>
         <div className="page-actions">
           <Segmented value={layer} onChange={setLayer} options={[{ v: 'logique', l: 'Logique' }, { v: 'physique', l: 'Physique' }, { v: 'risques', l: 'Risques' }]} />
-          <button className="btn" onClick={() => setEditZ('new')}><Plus size={15} />Zone</button>
+          {canEdit && <button className="btn" onClick={() => setEditZ('new')}><Plus size={15} />Zone</button>}
           {DEMO ? <button className="btn" onClick={() => { record({ category: 'topology', action: 'Redécouverte réseau lancée', result: 'info' }); toast('Redécouverte lancée (Nmap + LLDP + connecteurs)', 'info'); }}><RefreshCw size={15} />Redécouvrir</button> : <button className="btn" onClick={() => { void refresh().then(() => toast('Cartographie actualisée à partir des agents', 'info')); }}><RefreshCw size={15} />Actualiser</button>}
           <button className="btn" onClick={() => setReset(true)}><RotateCcw size={15} />Réinitialiser</button>
           <button className="btn" onClick={toggleFull}>{full ? <Minimize2 size={15} /> : <Maximize2 size={15} />}{full ? 'Quitter' : 'Plein écran'}</button>
@@ -382,8 +383,8 @@ export default function Topology() {
                 <div className="topo-panel" onPointerDown={e => e.stopPropagation()}>
                   <Card title={m ? 'Machine' : selZone ? 'Zone' : 'Équipement'}
                     right={<div className="row" style={{ gap: 6 }}>
-                      {m && <button className="btn sm" onClick={() => setEditM(m)}><Pencil size={13} />Modifier</button>}
-                      {selZone && <button className="btn sm" onClick={() => setEditZ(selZone)}><Pencil size={13} />Modifier</button>}
+                      {m && canEdit && <button className="btn sm" onClick={() => setEditM(m)}><Pencil size={13} />Modifier</button>}
+                      {selZone && canEdit && <button className="btn sm" onClick={() => setEditZ(selZone)}><Pencil size={13} />Modifier</button>}
                       <button className="icon-btn" style={{ width: 28, height: 28 }} onClick={closePanel} aria-label="Fermer"><X size={14} /></button></div>}>
                     {m && <>
                       <div className="row" style={{ gap: 12, marginBottom: 14 }}><MachineAvatar m={m} size={46} /><div style={{ marginLeft: 4, minWidth: 0 }}><b style={{ fontSize: 15 }}>{m.name}</b><div className="faint" style={{ fontSize: 12 }}>{kindMeta(m.kind).label}</div></div></div>
@@ -449,9 +450,14 @@ export default function Topology() {
       </div>
 
       {editM && <MachineModal m={editM} assets={assets} zones={zones} onClose={() => setEditM(null)} onSave={next => saveMachine(editM, next)} />}
+      {identity && <IdentityApply host={identity.m.name} platform={identity.m.agent?.platform ?? identity.m.os} agentId={identity.m.agent?.id ?? identity.m.id}
+        from={{ name: identity.m.name, ip: identity.m.ip }} to={{ name: identity.next.name, ip: identity.next.ip }}
+        onClose={() => setIdentity(null)}
+        onLabelOnly={() => { const x = identity; setIdentity(null); commitMachine(x.m, x.next); }}
+        onApplied={() => { const x = identity; commitMachine(x.m, x.next); }} />}
       {editZ && <ZoneModal z={editZ === 'new' ? null : editZ} zones={zones} members={editZ === 'new' ? 0 : membersOf(editZ.id).length} onClose={() => setEditZ(null)}
         onSave={(next, apply) => saveZone(editZ === 'new' ? null : editZ, next, apply)} onDelete={editZ === 'new' ? undefined : () => deleteZone(editZ)} />}
-      {reset && <ResetModal onClose={() => setReset(false)} onReset={doReset} />}
+      {reset && <ResetModal canEdit={canEdit} onClose={() => setReset(false)} onReset={doReset} />}
     </>
   );
 }
@@ -465,7 +471,12 @@ function MachineModal({ m, assets, zones, onClose, onSave }: { m: Asset; assets:
   const z = zones.find(x => x.id === zone);
   const others = assets.filter(a => a.id !== m.id);
   const n = name.trim(), i = ip.trim(), s = site.trim();
-  const nameErr = !HOSTNAME_RE.test(n) ? 'Lettres, chiffres et tirets uniquement (63 caractères max.)' : others.some(a => a.name.toLowerCase() === n.toLowerCase()) ? 'Ce nom est déjà utilisé' : '';
+  // Machine équipée d'un agent : le nom sera appliqué au système (minuscules ; 15 caractères sous Windows).
+  const withAgent = DEMO ? !['firewall', 'nas'].includes(m.kind) : !!m.agent;
+  const agentOs = withAgent ? (DEMO ? m.os : m.agent?.platform) : undefined;
+  const maxLen = agentOs === 'windows' ? 15 : 63;
+  const nameErr = !HOSTNAME_RE.test(n) || n.length > maxLen ? `Lettres, chiffres et tirets uniquement (${maxLen} caractères max.${agentOs === 'windows' ? ', limite de Windows' : ''})`
+    : withAgent && n !== m.name && n !== n.toLowerCase() ? 'Minuscules uniquement : le nom sera appliqué au système de la machine' : others.some(a => a.name.toLowerCase() === n.toLowerCase()) ? 'Ce nom est déjà utilisé' : '';
   const ipErr = parseIPv4(i) === null ? 'Adresse IPv4 invalide (ex. 10.0.30.25)' : others.some(a => a.ip === i) ? 'Adresse déjà attribuée à une autre machine' : '';
   const siteErr = !SITE_RE.test(s) ? 'Nom de site invalide (2 à 40 caractères)' : '';
   const outOfZone = !ipErr && z && z.subnets.length > 0 && !z.subnets.some(c => inCidr(i, c));
@@ -489,7 +500,9 @@ function MachineModal({ m, assets, zones, onClose, onSave }: { m: Asset; assets:
           {ipErr && <small className="field-err">{ipErr}</small>}
           {outOfZone && <small className="row" style={{ gap: 6, color: 'var(--warn-ink)', alignItems: 'flex-start' }}><AlertTriangle size={13} style={{ flex: 'none', marginTop: 2 }} />Adresse hors des réseaux de la zone ({z.subnets.join(', ')}) : changez-la si la machine a déménagé.</small>}
         </div>
-        <p className="faint" style={{ fontSize: 12, margin: '6px 0 0' }}>La modification s'applique partout (cartographie, inventaire, recherche) et est enregistrée dans le journal d'activité.</p>
+        <p className="faint" style={{ fontSize: 12, margin: '6px 0 0' }}>{withAgent
+          ? 'Nom et adresse IP : l’agent les change sur la machine elle-même (confirmation à l’étape suivante). Site et zone : enregistrés dans Sygnx. Tout est tracé dans le journal.'
+          : 'Machine sans agent Sygnx : le nom et l’adresse ne changent que dans Sygnx (cartographie, inventaire, recherche). Tout est tracé dans le journal.'}</p>
       </form>
     </Modal>
   );
@@ -529,13 +542,13 @@ function ZoneModal({ z, zones, members, onClose, onSave, onDelete }: { z: ZoneDe
   );
 }
 
-function ResetModal({ onClose, onReset }: { onClose: () => void; onReset: (alsoData: boolean) => void }) {
+function ResetModal({ canEdit, onClose, onReset }: { canEdit: boolean; onClose: () => void; onReset: (alsoData: boolean) => void }) {
   const [data, setData] = useState(false);
   return (
     <Modal title="Réinitialiser la cartographie" icon={<IconTile color="var(--warn)"><RotateCcw size={16} /></IconTile>} onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Annuler</button><button className="btn primary" onClick={() => onReset(data)}><RotateCcw size={14} />Réinitialiser</button></>}>
       <p style={{ marginTop: 0 }}>Les zones et les machines reviennent à leur position et à leur taille de départ.</p>
-      <label className="row" style={{ gap: 8, fontSize: 13 }}><input type="checkbox" checked={data} onChange={e => setData(e.target.checked)} />Annuler aussi les modifications de l'inventaire (noms, adresses IP, sites, zones créées)</label>
+      {canEdit && <label className="row" style={{ gap: 8, fontSize: 13 }}><input type="checkbox" checked={data} onChange={e => setData(e.target.checked)} />Annuler aussi les modifications de l'inventaire faites dans Sygnx (étiquettes, sites, zones créées). Les noms et adresses changés sur les machines restent en place.</label>}
       <p className="faint" style={{ fontSize: 12, marginBottom: 0 }}>L'opération est enregistrée dans le journal d'activité.</p>
     </Modal>
   );

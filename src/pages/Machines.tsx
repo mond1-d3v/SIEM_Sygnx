@@ -1,6 +1,6 @@
 import { ago } from '../data/remote';
 import { useState } from 'react';
-import { Cpu, MemoryStick, HardDrive, Wifi, Thermometer, Gpu, Plus, LayoutGrid, List, Bug, Terminal, Power } from 'lucide-react';
+import { Cpu, MemoryStick, HardDrive, Wifi, Thermometer, Gpu, LayoutGrid, List, Bug, Terminal, Power } from 'lucide-react';
 import { BrandIcon, Card, Meter, Ring, AnimatedNumber, LineChart, Drawer, SevBadge, Segmented, Sparkline, SevCounts, Help } from '../components/ui';
 import { scoreColor, toolLogo, kindMeta } from '../components/meta';
 import { toast } from '../components/toast';
@@ -10,6 +10,7 @@ import { scans, cves, findings, agentId, agentVersion, agentStats, type Machine 
 import { useAssets } from '../data/inventory';
 import { useLive } from '../live';
 import { PAGE_HELP } from '../data/help';
+import { DeployButton } from '../components/DeployAgents';
 
 export default function Machines() {
   const machines = useAssets(); // inclut les modifications faites dans la cartographie
@@ -26,7 +27,7 @@ export default function Machines() {
         <div><h1 className="page-title">Agents & actifs<Help text={PAGE_HELP.machines} label="Agents & actifs" /></h1><p className="page-sub">Inventaire des machines supervisées, état des agents et métriques en temps réel</p></div>
         <div className="page-actions">
           <Segmented value={view} onChange={setView} options={[{ v: 'grid', l: <LayoutGrid size={15} /> }, { v: 'list', l: <List size={15} /> }]} />
-          <button className="btn primary" onClick={() => toast("Commande d'enrôlement copiée : curl -sSL https://get.sygnx.example | sudo bash -s -- --token ••••", 'info')}><Plus size={16} />Déployer un agent</button>
+          <DeployButton primary label="Déployer un agent" />
         </div>
       </div>
       <div className="grid g-12" style={{ marginBottom: 16 }}>
