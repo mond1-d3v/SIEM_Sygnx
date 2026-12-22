@@ -115,6 +115,12 @@ async function hook(c: Ctx) {
   const r = get(c.params.id); const d = DRIVERS[c.params.id];
   if (!r || !d?.push) throw new HttpError(404, 'introuvable');
   if (!allow('hook:' + r.id, 600, 60_000)) throw new HttpError(429, 'trop_de_requetes');
+  // Avant de lire le moindre octet : adresse déjà en échec répété, ou requête sans aucun jeton ni signature → refus immédiat.
+  if (!allow('hook-try:' + c.ip, 120, 60_000)) throw new HttpError(429, 'trop_de_tentatives');
+  const h = c.req.headers;
+  const hasAuth = !!(h.authorization || h['x-sygnx-token'] || h['x-gitlab-token'] || c.query.get('token') || h['x-hub-signature-256'] || h['x-hub-signature'] || h['x-tfe-notification-signature'] || h['x-bz-event-notification-signature']);
+  if (!hasAuth) throw new HttpError(401, 'signature_invalide');
+  if (Number(h['content-length'] ?? 0) > 8 * 1024 * 1024) throw new HttpError(413, 'trop_volumineux');
   const chunks: Buffer[] = []; let size = 0;
   for await (const ch of c.req) { size += (ch as Buffer).length; if (size > 8 * 1024 * 1024) throw new HttpError(413, 'trop_volumineux'); chunks.push(ch as Buffer); }
   const raw = Buffer.concat(chunks);

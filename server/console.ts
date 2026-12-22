@@ -12,6 +12,9 @@ import { MITRE_NAMES } from './rules.ts';
 import { eventOut, searchEvents, stats24h, topStats, type EventRow } from './events.ts';
 import { QueryError } from './query.ts';
 
+/** Caractères de contrôle (0-31 et 127), retirés des recherches. */
+const CTRL = new RegExp(`[${String.fromCharCode(0)}-${String.fromCharCode(31)}${String.fromCharCode(127)}]`, 'g');
+
 interface AgentFull {
   id: string; hostname: string; platform: string; os_id: string | null; os_name: string | null; os_version: string | null; kernel: string | null; kind: string;
   ip: string | null; cores: number | null; ram_mb: number | null; gpu: string | null; site: string; role: string; tags: string; agent_version: string | null;
@@ -113,11 +116,15 @@ export function registerConsoleRoutes() {
     if (!allow('search:' + s.user.login, 120, 60_000)) throw new HttpError(429, 'trop_de_tentatives');
     const n = (k: string) => { const v = Number(c.query.get(k)); return Number.isFinite(v) && v > 0 ? v : undefined; };
     const host = c.query.get('host');
-    const q = [c.query.get('q') ?? '', host ? `host:"${host.replace(/"/g, '')}"` : ''].filter(Boolean).join(' ');
+    // Caractères de contrôle retirés (un octet NUL faisait échouer SQLite) et longueur bornée.
+    const clean = (v: string | null) => (v ?? '').replace(CTRL, ' ').slice(0, 2000);
+    const q = [clean(c.query.get('q')), host ? `host:"${clean(host).replace(/"/g, '').slice(0, 255)}"` : ''].filter(s => s.trim()).join(' ');
     try {
       return searchEvents({ q, from: n('from'), to: n('to'), before: n('before'), limit: n('limit'), histogram: c.query.get('histogram') === '1' });
     } catch (e) {
       if (e instanceof QueryError) throw new HttpError(400, 'requete_invalide', e.message);
+      // Erreur de syntaxe du moteur plein texte (FTS5) : requête de l'utilisateur, pas une panne du serveur.
+      if (e instanceof Error && /fts5|syntax error|unterminated|no such column/i.test(e.message)) throw new HttpError(400, 'requete_invalide', 'Syntaxe de recherche non reconnue');
       throw e;
     }
   });
