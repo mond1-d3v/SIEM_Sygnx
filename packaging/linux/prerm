@@ -1,0 +1,6 @@
+#!/bin/sh
+# Avant suppression du paquet (.deb : « remove » ; .rpm : $1 = 0). Une mise à jour ne désinstalle rien.
+set -u
+case "${1:-}" in remove|0) ;; *) exit 0 ;; esac
+if [ -x /usr/local/bin/sygnx-agent ]; then /usr/local/bin/sygnx-agent uninstall || true; fi
+exit 0

@@ -35,3 +35,6 @@ server-data
 
 # Planches de marque (fichiers de travail, hors dépôt)
 brand/
+
+# Paquets construits (scripts/build-agent-packages.sh)
+dist-pkg

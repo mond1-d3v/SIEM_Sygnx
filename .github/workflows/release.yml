@@ -1,0 +1,123 @@
+# Publication d'une version, déclenchée uniquement par une étiquette vX.Y.Z poussée par le mainteneur :
+#   1. vérifie que l'étiquette, package.json et l'agent portent la même version, puis tests et construction ;
+#   2. paquets .deb et .rpm de l'agent Linux, scripts d'agent, SBOM CycloneDX, SHA256SUMS, chaque fichier signé
+#      avec cosign (signature sans clé, identité du workflow GitHub, inscrite au journal public Rekor) ;
+#   3. image multi-architecture (amd64, arm64) sur ghcr.io avec SBOM et provenance SLSA attachés, signée avec cosign.
+# Vérification par les utilisateurs : voir SECURITY.md, « Vérifier une publication ».
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Versions cohérentes
+        id: v
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg=$(node -p "require('./package.json').version")
+          agent=$(sed -n 's/^AGENT_VERSION="\(.*\)"$/\1/p' agent/linux/sygnx-agent.sh)
+          echo "étiquette $tag · package.json $pkg · agent $agent"
+          [ "$tag" = "$pkg" ] && [ "$tag" = "$agent" ] || { echo "::error::versions différentes"; exit 1; }
+          grep -q "^## v$tag " CHANGELOG.md || { echo "::error::CHANGELOG.md sans section v$tag"; exit 1; }
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+      - run: npm ci --no-audit --no-fund
+      - run: npm audit --audit-level=high
+      - run: npm test
+      - run: npm run build
+
+  files:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write   # création de la publication GitHub
+      id-token: write   # signature cosign sans clé (jeton OIDC du workflow)
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Outils de paquets
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends rpm fakeroot
+      - name: Paquets de l'agent Linux
+        run: bash scripts/build-agent-packages.sh out
+      - name: Scripts d'agent, vérificateur de preuves, SBOM, empreintes
+        run: |
+          cp agent/linux/sygnx-agent.sh agent/windows/sygnx-agent.ps1 scripts/verify-evidence.mjs out/
+          npm sbom --sbom-format cyclonedx --omit dev --package-lock-only > "out/sygnx-$VERSION.sbom.cdx.json"
+          cd out && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
+      - uses: sigstore/cosign-installer@v3
+      - name: Signature cosign de chaque fichier
+        run: |
+          cd out
+          for f in *; do cosign sign-blob --yes --bundle "$f.sigstore.json" "$f" > /dev/null; done
+          ls -l
+      - name: Notes de version (section du CHANGELOG)
+        run: awk -v h="## v$VERSION " 'index($0, h) == 1 {on=1; next} /^## v/ {on=0} on' CHANGELOG.md > notes.md
+      - name: Publication GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --verify-tag --title "Sygnx $VERSION" --notes-file notes.md
+
+  image:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write   # ghcr.io
+      id-token: write   # signature cosign sans clé
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nom de l'image (minuscules, exigées par ghcr.io)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/sygnx" >> "$GITHUB_ENV"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          sbom: true
+          provenance: mode=max
+      - uses: sigstore/cosign-installer@v3
+      - name: Signature cosign de l'image (par empreinte, jamais par étiquette)
+        run: cosign sign --yes "$IMAGE@${{ steps.build.outputs.digest }}"

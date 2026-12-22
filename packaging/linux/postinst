@@ -1,0 +1,46 @@
+#!/bin/sh
+# Après installation ou mise à jour du paquet sygnx-agent (.deb : « configure » ; .rpm : $1 = 1 ou 2).
+# Enrôlement automatique si l'adresse de la console et un jeton sont fournis, sinon instructions affichées.
+# Ne fait jamais échouer l'installation du paquet : un enrôlement raté se relance à la main.
+set -u
+R="${SYGNX_PKG_TEST_ROOT:-}" # vide en production : préfixe utilisé par les tests uniquement
+SCRIPT=$R/usr/share/sygnx-agent/sygnx-agent.sh
+BIN=$R/usr/local/bin/sygnx-agent
+
+case "${1:-}" in configure|1|2|"") ;; *) exit 0 ;; esac
+
+# Machine déjà enrôlée : mise à jour du programme installé, sans jeton ni réenrôlement.
+if [ -s "$R/etc/sygnx/auth.hdr" ] && [ -x "$BIN" ]; then
+  sed -e 's/^SYGNX_TOKEN=.*/SYGNX_TOKEN="${SYGNX_TOKEN:-}"/' "$SCRIPT" > "$BIN.new" && chmod 0755 "$BIN.new" && mv -f "$BIN.new" "$BIN"
+  systemctl try-restart sygnx-agent.service >/dev/null 2>&1 || true
+  echo "sygnx-agent : programme mis à jour, enrôlement conservé."
+  exit 0
+fi
+
+# Paramètres : variables d'environnement (sudo SYGNX_URL=… SYGNX_TOKEN=… apt install ./sygnx-agent.deb)
+# ou fichier /etc/sygnx/enroll.env (déploiement de masse) lu sans être exécuté, puis effacé.
+ENV_FILE=$R/etc/sygnx/enroll.env
+val() { sed -n "s/^$1=[\"']\{0,1\}\([^\"']*\)[\"']\{0,1\}\$/\1/p" "$ENV_FILE" 2>/dev/null | tail -1; }
+url="${SYGNX_URL:-}"; tok="${SYGNX_TOKEN:-}"; ca="${SYGNX_CA_FILE:-}"
+if [ -r "$ENV_FILE" ]; then
+  [ -n "$url" ] || url=$(val SYGNX_URL)
+  [ -n "$tok" ] || tok=$(val SYGNX_TOKEN)
+  [ -n "$ca" ] || ca=$(val SYGNX_CA_FILE)
+fi
+
+if [ -n "$url" ] && [ -n "$tok" ]; then
+  if SYGNX_URL="$url" SYGNX_TOKEN="$tok" SYGNX_CA_FILE="$ca" bash "$SCRIPT" install; then
+    rm -f "$ENV_FILE"
+    exit 0
+  fi
+  echo "sygnx-agent : paquet installé, mais l'enrôlement a échoué (voir le message ci-dessus)." >&2
+  echo "Relancez : sudo SYGNX_URL=$url SYGNX_TOKEN=<jeton> bash $SCRIPT install" >&2
+  exit 0
+fi
+
+cat <<'MSG'
+sygnx-agent : paquet installé, machine pas encore enrôlée.
+Générez un jeton dans la console (Agents & actifs › Déployer un agent), puis :
+  sudo SYGNX_URL=https://<console> SYGNX_TOKEN=<jeton> bash /usr/share/sygnx-agent/sygnx-agent.sh install
+MSG
+exit 0

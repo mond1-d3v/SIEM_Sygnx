@@ -1,3 +1,5 @@
 # Scripts d agent : fins de ligne imposées
 *.sh text eol=lf
 *.ps1 text eol=crlf
+packaging/linux/* text eol=lf
+*.yml text eol=lf

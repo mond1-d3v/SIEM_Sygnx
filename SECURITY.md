@@ -74,6 +74,26 @@ Chaque point ci-dessous est dans le code ; ceux marqués ✓ sont aussi couverts
 - `.npmrc` : `ignore-scripts=true` et `save-exact=true` ; installation avec `npm ci`.
 - Intégration continue : audit des dépendances, tests, typecheck, lint, build, construction Docker et démarrage « healthy ».
 
+## Vérifier une publication
+
+Chaque version publiée par le workflow `release.yml` est signée avec cosign, sans clé : la signature est liée à
+l'identité du workflow GitHub qui a construit la version et inscrite au journal public Sigstore (Rekor).
+
+```sh
+# Image
+cosign verify ghcr.io/mond1-d3v/sygnx:1.4.0 \
+  --certificate-identity-regexp '^https://github.com/mond1-d3v/SIEM_Sygnx/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+# Fichier d'une publication (paquet, script, SBOM…), avec son fichier .sigstore.json
+cosign verify-blob sygnx-agent_1.4.0_all.deb --bundle sygnx-agent_1.4.0_all.deb.sigstore.json \
+  --certificate-identity-regexp '^https://github.com/mond1-d3v/SIEM_Sygnx/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum -c SHA256SUMS --ignore-missing
+```
+
+L'image porte aussi son SBOM et sa provenance SLSA (`docker buildx imagetools inspect … --format '{{json .SBOM}}'`) ;
+le SBOM CycloneDX des dépendances de la console est joint à chaque publication.
+
 ## Modèle de menace de l'agent
 
 | Menace | Ce qui la limite aujourd'hui | Reste à faire |

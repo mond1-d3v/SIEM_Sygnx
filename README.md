@@ -108,6 +108,10 @@ En production : `deploy/sygnx.service` derrière `deploy/nginx.conf`, ou un cert
    avec un jeton à durée et nombre d'utilisations limités :
    - Linux (systemd) : `curl -fsSL https://…/agent/install.sh | sudo SYGNX_URL=… SYGNX_TOKEN=… bash -s -- install`
    - Windows (PowerShell administrateur) : `$env:SYGNX_URL='…'; $env:SYGNX_TOKEN='…'; irm https://…/agent/install.ps1 | iex`
+   - Linux par paquet (publications GitHub, signés avec cosign) :
+     `sudo SYGNX_URL=… SYGNX_TOKEN=… apt install ./sygnx-agent_X.Y.Z_all.deb` (ou `dnf install ./sygnx-agent-X.Y.Z-1.noarch.rpm`).
+     Pour un déploiement de masse, déposez `SYGNX_URL=…` et `SYGNX_TOKEN=…` dans `/etc/sygnx/enroll.env` avant
+     l'installation : le fichier est lu sans être exécuté, puis effacé après l'enrôlement.
 
    Les agents exigent une console en **HTTPS** : une console en HTTP les refuse (403 `https_obligatoire`), sauf
    depuis la machine du serveur hors Docker. Pour un test isolé uniquement, `SYGNX_ALLOW_HTTP_AGENTS=1` dans
@@ -278,7 +282,8 @@ deploy/              nginx.conf, sygnx.service
 - [x] Suite d'attaques de bout en bout et fuzzing de toutes les routes à chaque envoi
 - [x] Assistant « première valeur en moins de 10 minutes » (chronométré) et indicateur de couverture mesuré sur les données reçues
 - [x] Sauvegarde et restauration en un clic
-- [ ] Paquets signés (.deb, .rpm, .msi), image GHCR, SBOM et signature cosign des publications
+- [x] Paquets .deb et .rpm de l'agent, image GHCR multi-architecture, SBOM et signature cosign des publications
+- [ ] Installateur .msi de l'agent Windows
 - [x] Pays et réputation des adresses IP (bases téléchargées, consultation locale)
 - [x] Règles Sigma (SigmaHQ et import), export ECS
 - [x] Rapport hebdomadaire par e-mail et messagerie
