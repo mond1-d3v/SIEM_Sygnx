@@ -80,7 +80,7 @@ const out = (r: IncRow) => ({
   createdAt: r.created_at, updatedAt: r.updated_at, resolvedAt: r.resolved_at,
 });
 const get = (id: number) => db.prepare('SELECT * FROM incidents WHERE id = ?').get(id) as unknown as IncRow | undefined;
-function detail(id: number) {
+export function incidentDetail(id: number) {
   const r = get(id);
   if (!r) throw new HttpError(404, 'introuvable');
   const events = (db.prepare('SELECT e.* FROM events e JOIN incident_events ie ON ie.event_id = e.id WHERE ie.incident_id = ? ORDER BY e.ts DESC LIMIT 500').all(id) as unknown as EventRow[]).map(eventOut);
@@ -88,7 +88,7 @@ function detail(id: number) {
   return { ...out(r), events, notes };
 }
 
-function toMarkdown(d: ReturnType<typeof detail>) {
+function toMarkdown(d: ReturnType<typeof incidentDetail>) {
   const t = (ms: number) => new Date(ms).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' });
   return [
     `# Incident #${d.id} — ${d.title}`, '',
@@ -114,11 +114,11 @@ export function registerIncidentRoutes() {
     return { items: rows.map(out), counts };
   });
 
-  route('GET', '/api/incidents/:id', c => { requireUser(c); return detail(Number(c.params.id)); });
+  route('GET', '/api/incidents/:id', c => { requireUser(c); return incidentDetail(Number(c.params.id)); });
 
   route('GET', '/api/incidents/:id/export', c => {
     requireUser(c);
-    const d = detail(Number(c.params.id));
+    const d = incidentDetail(Number(c.params.id));
     if (c.query.get('format') === 'json') return d;
     return { filename: `incident-${d.id}.md`, markdown: toMarkdown(d) };
   });
@@ -148,7 +148,7 @@ export function registerIncidentRoutes() {
       }
     }
     if (changes.length) audit({ login: s.user.login, ip: c.ip, category: 'incident', action: `Incident #${r.id} mis à jour`, target: r.title, changes, result: 'success' });
-    return detail(r.id);
+    return incidentDetail(r.id);
   });
 
   route('POST', '/api/incidents/:id/comments', async c => {
@@ -162,6 +162,6 @@ export function registerIncidentRoutes() {
     note.run(r.id, now, s.user.login, 'comment', text);
     db.prepare('UPDATE incidents SET updated_at = ? WHERE id = ?').run(now, r.id);
     audit({ login: s.user.login, ip: c.ip, category: 'incident', action: `Commentaire sur l'incident #${r.id}`, target: r.title, result: 'success' });
-    return detail(r.id);
+    return incidentDetail(r.id);
   });
 }

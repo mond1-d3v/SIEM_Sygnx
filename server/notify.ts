@@ -362,4 +362,12 @@ async function dispatch() {
     await deliver(ch, buildData(alertes, Math.max(0, mine.length - 10))).catch(() => undefined);
   }
 }
+/** Message de service (ex. échéance NIS2) envoyé à tous les canaux actifs, quel que soit leur seuil d'alerte. */
+export async function notifyNotice(titre: string, message: string) {
+  const chans = db.prepare('SELECT * FROM notify_channels WHERE enabled = 1').all() as unknown as Row[];
+  if (!chans.length) return;
+  const a: Alert = { niveau: 15, severite: SEV_FR.critical, couleur: SEV_COLOR.critical, machine: 'Sygnx', source: 'nis2', message: message.slice(0, 300), heure: new Date().toLocaleString('fr-FR', { timeZone: 'Europe/Paris' }), regle: 'NIS2-ART23', mitre: '' };
+  const d = { ...buildData([a], 0), titre: titre.slice(0, 200) };
+  for (const ch of chans) await deliver(ch, d).catch(() => undefined);
+}
 export function startNotify() { setInterval(() => void dispatch().catch(() => undefined), 30_000).unref(); }
