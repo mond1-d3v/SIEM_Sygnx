@@ -7,5 +7,6 @@ import { after } from 'node:test';
 
 const dir = mkdtempSync(join(tmpdir(), 'sygnx-test-'));
 process.env.SYGNX_DATA = dir;
-process.env.SYGNX_GEOIP = '0'; // aucun téléchargement pendant les tests (hérité par le serveur lancé en e2e)
+process.env.SYGNX_GEOIP = '0';
+process.env.SYGNX_TSA = '0'; // pas d'horodatage réseau pendant les tests (jetons réels en fixtures) // aucun téléchargement pendant les tests (hérité par le serveur lancé en e2e)
 after(() => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* Windows : base encore ouverte */ } });

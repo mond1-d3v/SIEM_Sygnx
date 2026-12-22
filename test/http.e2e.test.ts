@@ -44,7 +44,7 @@ async function req(path: string, o: { method?: string; body?: unknown; raw?: str
 
 before(async () => {
   srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
-    cwd: ROOT, env: { ...process.env, SYGNX_PORT: String(port), SYGNX_DATA: dir, SYGNX_HOST: '127.0.0.1', SYGNX_ADMIN_LOGIN: '', SYGNX_GEOIP: '0', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: ROOT, env: { ...process.env, SYGNX_PORT: String(port), SYGNX_DATA: dir, SYGNX_HOST: '127.0.0.1', SYGNX_ADMIN_LOGIN: '', SYGNX_GEOIP: '0', SYGNX_TSA: '0', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
   await new Promise<void>((ok, ko) => {
@@ -248,6 +248,40 @@ test('dossier de preuves : signature Ed25519 vérifiée hors ligne, toute altér
   const k = await req('/api/evidence/key');
   assert.equal(k.json.fingerprint, pack.fingerprint);
   assert.ok(existsSync(f));
+  assert.equal(r.json.timestampError, 'horodatage désactivé', 'SYGNX_TSA=0 : aucun appel réseau');
+});
+
+test('horodatage RFC 3161 : réglage confirmé par un essai réel, rejeu refusé, vérification serveur', async () => {
+  const fx = JSON.parse(readFileSync(join(ROOT, 'test', 'fixtures', 'rfc3161.json'), 'utf8')) as { pack: Record<string, unknown>; tokens: Record<string, { token: string }> };
+  // Fausse autorité locale : rejoue toujours le même jeton (nonce différent), ou refuse.
+  const { createServer } = await import('node:http');
+  let mode: 'replay' | 'refuse' = 'replay';
+  const tok = Buffer.from(fx.tokens.digicert.token, 'base64');
+  const resp = () => { const st = Buffer.from('3003020100', 'hex'); const inner = Buffer.concat([st, tok]); const len = inner.length; return Buffer.concat([Buffer.from([0x30, 0x82, len >> 8, len & 255]), inner]); };
+  const fake = createServer((q, res) => { q.resume(); q.on('end', () => { res.writeHead(200, { 'content-type': 'application/timestamp-reply' }); res.end(mode === 'replay' ? resp() : Buffer.from('30053003020102', 'hex')); }); });
+  await new Promise<void>(ok => fake.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${(fake.address() as { port: number }).port}/tsa`;
+  try {
+    assert.equal((await req('/api/evidence/tsa')).json.url, '');
+    const replay = await req('/api/evidence/tsa', { body: { url } });
+    assert.equal(replay.status, 422); assert.match(replay.text, /autre empreinte|nonce/);
+    mode = 'refuse';
+    const refused = await req('/api/evidence/tsa', { body: { url } });
+    assert.equal(refused.status, 422); assert.match(refused.text, /statut 2/);
+    for (const bad of ['ftp://x', 'javascript:alert(1)', 'http://user:pass@tsa.example', 'pas une adresse']) assert.equal((await req('/api/evidence/tsa', { body: { url: bad } })).status, 400, bad);
+    assert.equal((await req('/api/evidence/tsa', { body: { url: '', rootsPem: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----' } })).status, 400);
+    assert.equal((await req('/api/evidence/tsa', { body: { url: '' } })).status, 200, 'désactivation sans essai');
+    assert.equal((await req('/api/evidence/tsa')).json.url, '');
+  } finally { fake.close(); }
+  // Dossier horodaté (jeton réel) : vérifié côté serveur, clé étrangère signalée.
+  const v = await req('/api/evidence/verify', { body: { pack: fx.pack } });
+  assert.equal(v.json.ok, true); assert.equal(v.json.ours, false);
+  const ts = v.json.timestamp as { ok: boolean; trusted: boolean; signerSubject: string };
+  assert.equal(ts.ok, true); assert.equal(ts.trusted, true); assert.match(ts.signerSubject, /DigiCert/);
+  const lied = await req('/api/evidence/verify', { body: { pack: { ...fx.pack, timestamp: { ...(fx.pack.timestamp as object), genTime: '2020-01-01T00:00:00.000Z' } } } });
+  assert.equal((lied.json.timestamp as { ok: boolean }).ok, false);
+  const audit = await req('/api/audit/search?q=horodatage');
+  assert.match(audit.text, /Horodatage des preuves désactivé/);
 });
 
 test('NIS2 : clôture après le rapport final, plus de modification possible', async () => {
@@ -609,7 +643,7 @@ test('sauvegarde chiffrée téléchargée une fois, restauration vérifiée puis
 
   // Redémarrage (rôle de Docker / systemd) : la restauration est appliquée avant l'ouverture de la base.
   srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/main.ts'], {
-    cwd: ROOT, env: { ...process.env, SYGNX_PORT: String(port), SYGNX_DATA: dir, SYGNX_HOST: '127.0.0.1', SYGNX_ADMIN_LOGIN: '', SYGNX_GEOIP: '0', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: ROOT, env: { ...process.env, SYGNX_PORT: String(port), SYGNX_DATA: dir, SYGNX_HOST: '127.0.0.1', SYGNX_ADMIN_LOGIN: '', SYGNX_GEOIP: '0', SYGNX_TSA: '0', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   for (let i = 0; i < 100; i++) { try { if ((await fetch(base + '/healthz')).ok) break; } catch { /* pas encore prêt */ } await new Promise(r => setTimeout(r, 200)); }
   const access = await req('/api/access/users');

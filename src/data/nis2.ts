@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api } from './api';
 import { DEMO } from './mock';
 import { demoIncidents, type Detail } from './incidents';
+import { verifyStampInBrowser, type StampVerdict } from '../lib/tst';
 
 export type Stage = 'early' | 'notification' | 'final';
 export interface StageView { id: Stage; label: string; dueAt: number; sent: { sentAt: number; ref: string; by: string } | null; overdue: boolean }
@@ -160,14 +161,14 @@ export function mdToHtml(md: string, esc: (s: string) => string): string {
 }
 
 // ---------------------------------------------------------------- Dossiers de preuves (Ed25519)
-export interface EvidencePack { format: 'sygnx-evidence/1'; algorithm: 'Ed25519'; publicKey: string; fingerprint: string; payloadSha256: string; signature: string; payload: string }
+export interface EvidencePack { format: 'sygnx-evidence/1'; algorithm: 'Ed25519'; publicKey: string; fingerprint: string; payloadSha256: string; signature: string; payload: string; timestamp?: { standard: 'RFC 3161'; imprint: string; tsa: string; genTime: string; token: string } }
 const b64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const toB64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b)));
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const sha = async (data: Uint8Array<ArrayBuffer> | string) => hex(await crypto.subtle.digest('SHA-256', typeof data === 'string' ? new TextEncoder().encode(data) : data));
 const fingerprint = async (spki: Uint8Array<ArrayBuffer>) => (await sha(spki)).slice(0, 32).toUpperCase().match(/.{4}/g)!.join('-');
 
-export interface Verdict { ok: boolean; reason?: string; fingerprint?: string; payload?: Record<string, unknown> }
+export interface Verdict { ok: boolean; reason?: string; fingerprint?: string; payload?: Record<string, unknown>; stamp?: StampVerdict | null; tsa?: string }
 /** Vérifie un dossier dans le navigateur, sans rien envoyer : empreinte du contenu, signature, et empreinte de clé attendue. */
 export async function verifyPack(input: unknown, expected?: string): Promise<Verdict> {
   const doc = input && typeof input === 'object' && 'pack' in input ? (input as { pack: unknown }).pack : input;
@@ -182,7 +183,8 @@ export async function verifyPack(input: unknown, expected?: string): Promise<Ver
     const fp = await fingerprint(spki);
     if (!ok) return { ok: false, reason: 'Signature incorrecte : le dossier a été modifié ou signé par une autre clé.', fingerprint: fp };
     if (expected && expected.replace(/[^0-9A-F]/gi, '').toUpperCase() !== fp.replace(/-/g, '')) return { ok: false, reason: `Signé par une clé inattendue (${fp}).`, fingerprint: fp };
-    return { ok: true, fingerprint: fp, payload: JSON.parse(p.payload) as Record<string, unknown> };
+    const stamp = p.timestamp && typeof p.timestamp === 'object' ? await verifyStampInBrowser(p.signature, p.timestamp) : null;
+    return { ok: true, fingerprint: fp, payload: JSON.parse(p.payload) as Record<string, unknown>, stamp, tsa: typeof p.timestamp?.tsa === 'string' ? p.timestamp.tsa.slice(0, 200) : undefined };
   } catch (e) {
     return { ok: false, reason: e instanceof DOMException && e.name === 'NotSupportedError' ? "Ce navigateur ne sait pas vérifier les signatures Ed25519 : utilisez une version récente, ou le script verify-evidence.mjs." : 'Dossier illisible.' };
   }

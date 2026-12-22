@@ -27,6 +27,7 @@ const MESSAGES: Record<string, string> = {
   trop_de_regles: 'Au plus 200 règles par import.',
   import_en_cours: 'Un import est déjà en cours.',
   requete_invalide: 'Requête de recherche invalide.',
+  tsa_injoignable: 'L\'autorité d\'horodatage n\'a pas répondu un jeton valide.',
   aucun_canal_rapport: 'Aucun canal actif n\'est abonné au rapport hebdomadaire.',
   operation_en_cours: 'Une sauvegarde ou une restauration est déjà en cours.',
   trop_volumineux: 'Fichier trop volumineux.',

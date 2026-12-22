@@ -11,6 +11,8 @@ import { useRemote } from '../data/remote';
 import { EmptyState } from '../components/DeployAgents';
 import { left, nextStage, useDeclarations, verifyPack, type Verdict } from '../data/nis2';
 
+/** Nom commun d'un nom distinctif (« C=US, O=…, CN=X » → « X »). */
+const cn = (dn?: string) => /CN=([^,]+)/.exec(dn ?? '')?.[1]?.trim() ?? dn ?? '';
 const fmt = (ms: number) => new Date(ms).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export default function Nis2() {
@@ -88,9 +90,12 @@ function Verifier() {
           <dt>Émis par</dt><dd>{p.organisation} · {p.generatedBy} · {p.generatedAt ? fmt(Date.parse(p.generatedAt)) : ''} · Sygnx {p.version}</dd>
           {p.incident && <><dt>Incident</dt><dd>#{p.incident.id} — {p.incident.title} ({p.incident.events?.length ?? 0} alerte(s))</dd></>}
           {p.audit && <><dt>Journal</dt><dd>{p.audit.entries.length} entrée(s) liée(s) · chaîne {p.audit.chain.intact ? 'intacte' : 'ROMPUE'} ({p.audit.chain.entries} entrées)</dd></>}
+          <dt>Horodatage</dt><dd>{!res.stamp ? <span className="faint">Aucun : la date est celle déclarée par le serveur</span>
+            : res.stamp.ok ? <><b>{fmt(Date.parse(res.stamp.genTime!))}</b> · RFC 3161 · {cn(res.stamp.authority)}<div className="faint" style={{ fontSize: 11.5 }}>Chaîne : {res.stamp.chain?.map(cn).join(' ← ')}. La confiance dans la racine est contrôlée à l'export et par le script.</div></>
+            : <span style={{ color: 'var(--crit-ink)' }}><XCircle size={12} /> Jeton invalide : {res.stamp.reason}</span>}</dd>
         </dl>}
       </div>}
-      <p className="faint" style={{ fontSize: 12, margin: '12px 0 0' }}>Sans navigateur : <span className="mono">node verify-evidence.mjs dossier.sygnx.json EMPREINTE</span> (script autonome du dépôt, sans dépendance ni réseau).</p>
+      <p className="faint" style={{ fontSize: 12, margin: '12px 0 0' }}>Sans navigateur : <span className="mono">node verify-evidence.mjs dossier.sygnx.json EMPREINTE</span> (script autonome du dépôt, sans dépendance ni réseau, qui contrôle aussi la chaîne de confiance de l'horodatage).</p>
     </Card>
   );
 }
@@ -116,6 +121,7 @@ function SigningKey() {
             <button className="btn xs" onClick={() => { void navigator.clipboard.writeText(k.fingerprint); toast('Empreinte copiée'); }}><Copy size={12} />Copier</button>
           </div>
           <button className="btn sm" onClick={() => download('sygnx-cle-publique.pem', k.publicKeyPem, 'application/x-pem-file')}><Download size={13} />Clé publique (PEM)</button>
+          <Tsa />
         </>}
       <ul className="muted" style={{ fontSize: 12.5, margin: '14px 0 0', paddingLeft: 18, display: 'grid', gap: 4 }}>
         <li><ShieldCheck size={12} style={{ verticalAlign: -1 }} /> Chaque dossier contient l'incident, ses alertes (empreinte SHA-256 de chacune), la chronologie, la déclaration NIS2 et les entrées du journal d'audit qui le concernent.</li>
@@ -123,5 +129,54 @@ function SigningKey() {
         <li>Toute modification, même d'un caractère, invalide la signature.</li>
       </ul>
     </Card>
+  );
+}
+
+const TSA_PRESETS = [
+  { url: 'http://timestamp.digicert.com', l: 'DigiCert (par défaut)' }, { url: 'http://timestamp.sectigo.com', l: 'Sectigo' },
+  { url: 'http://timestamp.globalsign.com/tsa/r6advanced1', l: 'GlobalSign' }, { url: 'http://ts.ssl.com', l: 'SSL.com' },
+];
+/** Autorité d'horodatage RFC 3161 des dossiers (administrateur) : essai réel avant enregistrement, tracé. */
+function Tsa() {
+  const admin = useRemote().me?.role === 'admin';
+  const [cfg, setCfg] = useState<{ url: string; default: string; roots: { subject: string; fingerprint: string; validTo: string }[] } | null>(null);
+  const [url, setUrl] = useState('');
+  const [pem, setPem] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let stop = false;
+    api<NonNullable<typeof cfg>>('/api/evidence/tsa').then(r => { if (!stop) { setCfg(r); setUrl(r.url); } }).catch(() => undefined);
+    return () => { stop = true; };
+  }, []);
+  const save = (next: string) => {
+    setBusy(true);
+    api<{ url: string; test: { signerSubject: string; trusted: boolean; genTime: string } | null }>('/api/evidence/tsa', { body: { url: next, ...(pem.trim() ? { rootsPem: pem } : { keepRoots: true }) } })
+      .then(r => {
+        toast(r.url ? `Autorité enregistrée après essai : ${r.test?.signerSubject ?? ''}${r.test && !r.test.trusted ? ' (racine NON reconnue : ajoutez-la)' : ''} · tracé` : 'Horodatage désactivé · tracé', r.test && !r.test.trusted ? 'info' : 'good');
+        setPem('');
+        return api<NonNullable<typeof cfg>>('/api/evidence/tsa').then(c => { setCfg(c); setUrl(c.url); });
+      }, e => toast(errorText(e), 'crit'))
+      .finally(() => setBusy(false));
+  };
+  if (!cfg) return null;
+  return (
+    <div style={{ borderTop: '1px solid var(--border)', marginTop: 16, paddingTop: 14 }}>
+      <div style={{ fontWeight: 600, fontSize: 13.5 }}>Horodatage RFC 3161</div>
+      <div className="faint" style={{ fontSize: 12, margin: '2px 0 8px' }}>{cfg.url ? <>Chaque dossier est horodaté par <span className="mono">{cfg.url}</span> : la date ne dépend plus de l'horloge du serveur.</> : 'Désactivé : la date des dossiers est celle déclarée par le serveur.'}{cfg.roots.length ? ` Racines ajoutées : ${cfg.roots.map(r => r.subject).join(' ; ')}.` : ''}</div>
+      {admin && <>
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <select className="select" style={{ height: 32 }} aria-label="Autorité prédéfinie" value={TSA_PRESETS.some(x => x.url === url) ? url : ''} onChange={e => setUrl(e.target.value)}>
+            {TSA_PRESETS.map(x => <option key={x.url} value={x.url}>{x.l}</option>)}<option value="">Autre (TSA qualifiée eIDAS…)</option>
+          </select>
+          <input className="input mono" style={{ flex: 1, minWidth: 220, height: 32 }} value={url} onChange={e => setUrl(e.target.value)} placeholder="https://tsa.exemple.eu/tsp" aria-label="Adresse de l'autorité d'horodatage" maxLength={300} />
+        </div>
+        <details style={{ marginTop: 6 }}><summary className="faint" style={{ fontSize: 12, cursor: 'pointer' }}>Racine de confiance supplémentaire (autorité non reconnue par le magasin Mozilla)</summary>
+          <textarea className="input mono" style={{ width: '100%', minHeight: 90, fontSize: 11.5, marginTop: 6 }} value={pem} onChange={e => setPem(e.target.value)} placeholder="-----BEGIN CERTIFICATE-----" aria-label="Certificat racine PEM" /></details>
+        <div className="row" style={{ gap: 6, marginTop: 8 }}>
+          <button className="btn sm primary" disabled={busy || !url.trim()} onClick={() => save(url.trim())}>{busy ? 'Essai en cours…' : 'Tester et enregistrer'}</button>
+          {cfg.url && <button className="btn sm" disabled={busy} onClick={() => save('')}>Désactiver</button>}
+        </div>
+      </>}
+    </div>
   );
 }

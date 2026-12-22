@@ -23,16 +23,17 @@ export function EvidenceButton({ d }: { d: Detail }) {
   const go = async () => {
     setBusy(true);
     try {
-      let filename = `preuves-incident-${d.id}.sygnx.json`, pack: EvidencePack;
-      if (DEMO) pack = await demoEvidence(d, await getNis2(d.id));
-      else ({ filename, pack } = await api<{ filename: string; pack: EvidencePack }>(`/api/incidents/${d.id}/evidence`));
+      let filename = `preuves-incident-${d.id}.sygnx.json`, pack: EvidencePack, timestampError: string | undefined;
+      if (DEMO) { pack = await demoEvidence(d, await getNis2(d.id)); timestampError = 'démo'; }
+      else ({ filename, pack, timestampError } = await api<{ filename: string; pack: EvidencePack; timestampError?: string }>(`/api/incidents/${d.id}/evidence`));
       download(filename, JSON.stringify(pack, null, 2), 'application/json');
       record({ category: 'export', action: `Dossier de preuves signé de l'incident #${d.id}`, target: d.title });
-      toast(`Dossier signé · clé ${pack.fingerprint.slice(0, 14)}…`);
+      if (pack.timestamp) toast(`Dossier signé et horodaté (RFC 3161) le ${new Date(pack.timestamp.genTime).toLocaleString('fr-FR')} · clé ${pack.fingerprint.slice(0, 14)}…`);
+      else toast(DEMO ? `Dossier signé (démo, sans horodatage) · clé ${pack.fingerprint.slice(0, 14)}…` : `Dossier signé, mais sans horodatage : ${timestampError ?? 'raison inconnue'}`, DEMO ? 'good' : 'info');
     } catch (e) { toast(e instanceof Error && e.name === 'NotSupportedError' ? 'Ce navigateur ne sait pas signer en Ed25519 (démo).' : errorText(e), 'crit'); }
     finally { setBusy(false); }
   };
-  return <button className="btn sm" onClick={() => void go()} disabled={busy} title="Export JSON signé en Ed25519, vérifiable hors ligne par un auditeur"><Fingerprint size={13} />Preuves signées</button>;
+  return <button className="btn sm" onClick={() => void go()} disabled={busy} title="Export JSON signé en Ed25519 et horodaté (RFC 3161), vérifiable hors ligne par un auditeur"><Fingerprint size={13} />Preuves signées</button>;
 }
 
 export function Nis2Panel({ d }: { d: Detail }) {

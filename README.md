@@ -169,6 +169,7 @@ Le serveur ne contacte que :
 | `api.github.com` | Nouvelles versions de Sygnx (`SYGNX_UPDATE_CHECK=0` pour couper) | Rien |
 | `download.db-ip.com`, `www.spamhaus.org`, `feodotracker.abuse.ch`, `rules.emergingthreats.net` | Pays (DB-IP Lite, CC BY 4.0) et listes d'adresses malveillantes, chaque mois et chaque jour (`SYGNX_GEOIP=0` pour couper) | Rien (téléchargement ; les adresses sont consultées localement) |
 | `github.com`, `ghcr.io` | Trivy et sa base, règles SigmaHQ, seulement à votre demande | Rien |
+| `timestamp.digicert.com` (ou l'autorité choisie) | Horodatage RFC 3161 des dossiers de preuves (`SYGNX_TSA=0` pour couper) | L'empreinte SHA-256 de la signature, rien d'autre |
 | `crt.sh`, DNS | Diagnostic d'exposition d'un domaine vérifié | Le nom de domaine |
 | Vos services | Connecteurs et notifications que vous configurez | Ce que vous choisissez d'envoyer |
 
@@ -209,6 +210,7 @@ deploy/              nginx.conf, sygnx.service
 | `SYGNX_TRIVY` | auto | Chemin de l'exécutable Trivy |
 | `SYGNX_UPDATE_CHECK` | `1` | `0` = ne jamais vérifier les nouvelles versions |
 | `SYGNX_UPDATE_URL` | — | Manifeste JSON de version (remplace GitHub) |
+| `SYGNX_TSA` | DigiCert | Autorité d'horodatage par défaut (adresse), `0` = pas d'horodatage ; réglable dans Crise NIS2 |
 | `SYGNX_GEOIP` | `1` | `0` = ne pas télécharger les bases de pays et de réputation (fichiers déposés à la main dans `geo/` toujours lus) |
 
 ## Versions
@@ -228,7 +230,7 @@ deploy/              nginx.conf, sygnx.service
 - [x] Pays et réputation des adresses IP (bases téléchargées, consultation locale)
 - [x] Règles Sigma (SigmaHQ et import), export ECS
 - [x] Rapport hebdomadaire par e-mail et messagerie
-- [ ] Horodatage qualifié (RFC 3161) des dossiers de preuves
+- [x] Horodatage RFC 3161 des dossiers de preuves (autorité au choix, qualifiée eIDAS possible)
 - [ ] SSO OIDC (Microsoft Entra ID d'abord)
 - [ ] Multi-organisation pour les prestataires
 - [ ] Audit de sécurité indépendant

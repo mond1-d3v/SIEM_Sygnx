@@ -8,7 +8,7 @@
 // Dossier de preuves : export JSON signé en Ed25519 (clé propre à l'installation, chiffrée au repos) contenant
 // l'incident, ses alertes, sa chronologie, la déclaration NIS2 et les entrées du journal d'audit qui le concernent,
 // avec l'état de la chaîne d'audit. Vérifiable hors ligne (scripts/verify-evidence.mjs ou la console), sans Sygnx.
-import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify, X509Certificate, type KeyObject } from 'node:crypto';
 import { db, getSetting, setSetting, tx } from './db.ts';
 import { HttpError, readJson, route } from './http.ts';
 import { requireUser } from './auth.ts';
@@ -17,6 +17,8 @@ import { seal, sha256, unseal } from './security.ts';
 import { VERSION } from './config.ts';
 import { incidentDetail } from './incidents.ts';
 import { notifyNotice } from './notify.ts';
+import { allow } from './security.ts';
+import { timestamp, verifyToken, TsaError, type TokenInfo } from './tsa.ts';
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS nis2_declarations (
@@ -167,13 +169,42 @@ export function evidenceKey() {
 }
 export const fingerprintOf = (spki: Buffer) => sha256(spki).slice(0, 32).toUpperCase().match(/.{4}/g)!.join('-');
 
-export interface EvidencePack { format: 'sygnx-evidence/1'; algorithm: 'Ed25519'; publicKey: string; fingerprint: string; payloadSha256: string; signature: string; payload: string }
+/** Horodatage RFC 3161 de la signature : jeton CMS (base64) émis par une autorité d'horodatage pour SHA-256(signature). */
+export interface PackTimestamp { standard: 'RFC 3161'; imprint: 'SHA-256(signature)'; tsa: string; genTime: string; token: string }
+export interface EvidencePack { format: 'sygnx-evidence/1'; algorithm: 'Ed25519'; publicKey: string; fingerprint: string; payloadSha256: string; signature: string; payload: string; timestamp?: PackTimestamp }
 export function signPayload(obj: unknown): EvidencePack {
   const k = evidenceKey();
   const payload = JSON.stringify(obj);
   const sig = sign(null, Buffer.from(payload, 'utf8'), k.priv);
   return { format: 'sygnx-evidence/1', algorithm: 'Ed25519', publicKey: k.spki.toString('base64'), fingerprint: k.fingerprint, payloadSha256: sha256(payload), signature: sig.toString('base64'), payload };
 }
+// ---------------------------------------------------------------- Horodatage RFC 3161
+const DEFAULT_TSA = process.env.SYGNX_TSA === '0' ? '' : process.env.SYGNX_TSA || 'http://timestamp.digicert.com';
+export function tsaConfig(): { url: string; roots: string[] } {
+  const raw = getSetting('evidence.tsa');
+  const c = raw ? JSON.parse(raw) as { url: string; roots?: string[] } : { url: DEFAULT_TSA };
+  return { url: c.url, roots: c.roots ?? [] };
+}
+const sigImprint = (signatureB64: string) => createHash('sha256').update(Buffer.from(signatureB64, 'base64')).digest();
+/** Ajoute un horodatage au dossier ; en cas d'échec le dossier reste valable (signé) et la raison est rendue. */
+export async function stampPack(pack: EvidencePack): Promise<{ pack: EvidencePack; timestampError?: string }> {
+  const cfg = tsaConfig();
+  if (!cfg.url) return { pack, timestampError: 'horodatage désactivé' };
+  try {
+    const { token, info } = await timestamp(cfg.url, sigImprint(pack.signature), cfg.roots);
+    return { pack: { ...pack, timestamp: { standard: 'RFC 3161', imprint: 'SHA-256(signature)', tsa: cfg.url, genTime: info.genTime, token: token.toString('base64') } } };
+  } catch (e) { return { pack, timestampError: e instanceof TsaError || e instanceof Error ? e.message.slice(0, 200) : 'échec' }; }
+}
+export function verifyStamp(p: EvidencePack): ({ ok: true } & TokenInfo) | { ok: false; reason: string } {
+  const t = p.timestamp!;
+  if (t.standard !== 'RFC 3161' || typeof t.token !== 'string') return { ok: false, reason: 'horodatage : format inconnu' };
+  try {
+    const info = verifyToken(Buffer.from(t.token, 'base64'), sigImprint(p.signature), { extraRoots: tsaConfig().roots });
+    if (info.genTime !== t.genTime) return { ok: false, reason: 'horodatage : date affichée différente de la date signée' };
+    return { ok: true, ...info };
+  } catch (e) { return { ok: false, reason: `horodatage : ${(e as Error).message}` }; }
+}
+
 /** Vérification (même algorithme que scripts/verify-evidence.mjs et la console). */
 export function verifyPack(p: unknown): { ok: boolean; reason?: string; fingerprint?: string } {
   if (!p || typeof p !== 'object') return { ok: false, reason: 'format' };
@@ -318,11 +349,43 @@ export function registerNis2Routes() {
     return r;
   });
 
-  route('GET', '/api/incidents/:id/evidence', c => {
+  route('GET', '/api/incidents/:id/evidence', async c => {
     const s = requireUser(c);
     const id = incId(c.params.id); exists(id);
-    audit({ login: s.user.login, ip: c.ip, category: 'export', action: `Dossier de preuves signé exporté pour l'incident #${id}`, result: 'success' });
-    return { filename: `preuves-incident-${id}.sygnx.json`, pack: evidence(id, s.user.login) };
+    if (!allow(`evidence:${s.user.login}`, 20, 60_000)) throw new HttpError(429, 'trop_de_tentatives');
+    const r = await stampPack(evidence(id, s.user.login));
+    audit({ login: s.user.login, ip: c.ip, category: 'export', action: `Dossier de preuves signé exporté pour l'incident #${id}`, changes: [r.pack.timestamp ? `Horodatage RFC 3161 : ${r.pack.timestamp.genTime} (${r.pack.timestamp.tsa})` : `Sans horodatage : ${r.timestampError}`], result: 'success' });
+    return { filename: `preuves-incident-${id}.sygnx.json`, pack: r.pack, timestampError: r.timestampError };
+  });
+
+  route('GET', '/api/evidence/tsa', c => {
+    requireUser(c);
+    const t = tsaConfig();
+    return { url: t.url, default: DEFAULT_TSA, roots: t.roots.map(pem => { try { const x = new X509Certificate(pem); return { subject: x.subject.split('\n').reverse().join(', '), fingerprint: x.fingerprint256, validTo: x.validTo }; } catch { return { subject: '(illisible)', fingerprint: '', validTo: '' }; } }) };
+  });
+  route('POST', '/api/evidence/tsa', async c => {
+    const s = requireUser(c, 'admin');
+    if (!allow(`tsa:${s.user.login}`, 10, 60_000)) throw new HttpError(429, 'trop_de_tentatives');
+    const b = await readJson(c, 64 * 1024);
+    const url = typeof b.url === 'string' ? b.url.trim() : '';
+    if (url) { let u: URL; try { u = new URL(url); } catch { throw new HttpError(400, 'champ_invalide', 'adresse'); } if (!/^https?:$/.test(u.protocol) || url.length > 300 || u.username || u.password) throw new HttpError(400, 'champ_invalide', 'adresse'); }
+    const roots: string[] = [];
+    if (typeof b.rootsPem === 'string' && b.rootsPem.trim()) {
+      for (const m of b.rootsPem.matchAll(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g)) {
+        try { const x = new X509Certificate(m[0]); if (!x.ca) throw new Error(); roots.push(x.toString()); } catch { throw new HttpError(400, 'certificat_invalide', 'Certificat racine illisible ou qui n\'est pas une autorité'); }
+      }
+      if (!roots.length || roots.length > 10) throw new HttpError(400, 'certificat_invalide', 'De 1 à 10 certificats PEM');
+    } else if (b.keepRoots === true) roots.push(...tsaConfig().roots);
+    // Essai réel avant d'enregistrer : l'autorité doit répondre un jeton vérifiable.
+    let test: TokenInfo | null = null;
+    if (url) {
+      try { test = (await timestamp(url, createHash('sha256').update(`sygnx-test-${Date.now()}`).digest(), roots)).info; }
+      catch (e) { throw new HttpError(422, 'tsa_injoignable', (e as Error).message.slice(0, 200)); }
+    }
+    const before = tsaConfig();
+    setSetting('evidence.tsa', JSON.stringify({ url, roots }));
+    audit({ login: s.user.login, ip: c.ip, category: 'config', action: url ? 'Autorité d\'horodatage des preuves modifiée' : 'Horodatage des preuves désactivé', changes: [`${before.url || 'désactivé'} → ${url || 'désactivé'}`, ...(test ? [`Essai : ${test.signerSubject}, chaîne ${test.trusted ? 'de confiance' : 'NON reconnue'}`] : []), `${roots.length} racine(s) ajoutée(s)`], result: 'success' });
+    return { url, test };
   });
 
   route('GET', '/api/evidence/key', c => { requireUser(c); const k = evidenceKey(); return { algorithm: 'Ed25519', fingerprint: k.fingerprint, publicKeyPem: k.pub.export({ type: 'spki', format: 'pem' }).toString() }; });
@@ -331,6 +394,7 @@ export function registerNis2Routes() {
     requireUser(c);
     const b = await readJson(c, 4 * 1024 * 1024);
     const r = verifyPack(b.pack);
-    return { ...r, ours: r.ok ? r.fingerprint === evidenceKey().fingerprint : false };
+    const ts = r.ok && (b.pack as EvidencePack).timestamp ? verifyStamp(b.pack as EvidencePack) : null;
+    return { ...r, ours: r.ok ? r.fingerprint === evidenceKey().fingerprint : false, timestamp: ts };
   });
 }
