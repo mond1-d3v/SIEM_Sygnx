@@ -82,6 +82,13 @@ export default function RealSearch({ initial = '' }: { initial?: string }) {
         <div className="page-actions">
           <button className="btn" onClick={() => setLive(v => !v)}>{live ? <Pause size={15} /> : <Play size={15} />}{live ? 'Pause' : 'Flux direct'}</button>
           <button className="btn" disabled={!items.length} onClick={() => { exportCsv(items); record({ category: 'export', action: `Export CSV de la recherche (${items.length} lignes)`, changes: q ? [`Requête : ${q}`] : undefined }); toast(`Export CSV généré (${items.length} lignes)`); }}><Download size={15} />Exporter</button>
+          <button className="btn" title="Jusqu'à 10 000 événements de la recherche, au format Elastic Common Schema (NDJSON) : Elasticsearch, OpenSearch, Splunk, Sentinel…" onClick={() => {
+            const p = PERIODS.find(x => x.id === period)!;
+            const params = new URLSearchParams({ q: asked.current || q });
+            if (p.ms) params.set('from', String(Date.now() - p.ms));
+            const a = document.createElement('a'); a.href = `/api/events/export?${params}`; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+            toast('Export ECS lancé · action tracée', 'info');
+          }}><Download size={15} />ECS</button>
         </div>
       </div>
 

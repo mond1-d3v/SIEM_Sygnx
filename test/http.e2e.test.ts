@@ -403,6 +403,14 @@ test('clés API : création confirmée par TOTP, routes fermées, lecture seule,
   assert.equal((await as(rwKey, '/api/users', { body: { login: 'pirate', name: 'Pirate', role: 'admin' } })).status, 403);
   assert.equal((await as(rwKey, '/api/kv/inventory', { body: { value: {} } })).status, 403);
 
+  // Export ECS (NDJSON) par clé API.
+  const ecs = await as(rwKey, '/api/events/export?limit=5');
+  assert.equal(ecs.status, 200, ecs.text);
+  const lines = ecs.text.trim().split('\n').filter(Boolean);
+  assert.ok(lines.length <= 5, String(lines.length));
+  for (const l of lines) { const d = JSON.parse(l) as Record<string, Record<string, unknown>>; assert.equal(d.ecs.version, '8.17.0'); assert.ok(d['@timestamp'] && d.event.id && d.host.name); }
+  assert.equal((await as(rwKey, '/api/events/export?q=' + encodeURIComponent('level:99'))).status, 400, 'requête invalide refusée avant tout envoi');
+
   // Révocation : refus immédiat ; expiration : refus.
   const id = (list.json.keys as { id: number; name: string }[]).find(k => k.name === 'Grafana e2e')!.id;
   assert.equal((await req(`/api/apikeys/${id}/revoke`, { body: {} })).status, 200);
@@ -410,6 +418,73 @@ test('clés API : création confirmée par TOTP, routes fermées, lecture seule,
   assert.equal((await req('/api/apikeys/999999/revoke', { body: {} })).status, 404);
   const audit = await req('/api/audit/search?q=Clé API');
   assert.match(audit.text, /Clé API créée : « Grafana e2e »/); assert.match(audit.text, /Clé API révoquée : « Grafana e2e »/);
+});
+
+test('règles Sigma : essai, import, détection réelle, activation, suppression, droits', async () => {
+  const yaml = `title: Connexion e2e Sigma
+id: 5f0c2a8e-1d2b-4c3d-8e9f-a0b1c2d3e4f5
+status: test
+author: Équipe e2e
+logsource:
+    product: linux
+    service: auth
+detection:
+    keywords:
+        - 'e2esigma-marqueur'
+    condition: keywords
+level: critical
+tags:
+    - attack.t1078
+---
+title: Règle AWS non applicable
+logsource:
+    product: aws
+    service: cloudtrail
+detection:
+    s:
+        eventName: x
+    condition: s
+level: high`;
+  const pv = await req('/api/sigma/preview', { body: { yaml } });
+  assert.equal(pv.status, 200, pv.text);
+  assert.deepEqual((pv.json.rules as { ok: boolean }[]).map(r => r.ok), [true, false]);
+  assert.match(pv.text, /non collectée/);
+  assert.equal((await req('/api/sigma/preview', { body: { yaml: 'a: [' } })).status, 400);
+  assert.equal((await req('/api/sigma/preview', { body: { yaml: 'x'.repeat(1100 * 1024) } })).status, 413);
+  const imp = await req('/api/sigma/import', { body: { yaml } });
+  assert.equal(imp.status, 200, imp.text);
+  assert.equal(imp.json.imported, 1); assert.equal((imp.json.rejected as unknown[]).length, 1);
+  const again = await req('/api/sigma/import', { body: { yaml } });
+  assert.equal(again.json.updated, 1, 'réimport = mise à jour, pas de doublon');
+
+  // Un journal correspondant devient une alerte portée par la règle Sigma.
+  assert.equal((await agentReq(agentAuth, { agent: { version: '1.3.0' }, host: HOST, events: [{ ts: new Date().toISOString(), source: 'sshd', level: 'info', msg: 'Accepted publickey for deploy e2esigma-marqueur from 10.9.0.99 port 50000 ssh2', fields: {} }] })).status, 200);
+  const found = await req('/api/events?q=e2esigma');
+  assert.equal(found.status, 200, found.text);
+  const ev = (found.json.items as { rule: string; rlevel: number; mitre?: string }[])[0];
+  assert.equal(ev.rule, 'SIGMA-5F0C2A8E1D'); assert.equal(ev.rlevel, 13); assert.equal(ev.mitre, 'T1078');
+  const ex = await req('/api/events/export?q=e2esigma');
+  assert.equal(ex.status, 200);
+  const doc = JSON.parse(ex.text.trim().split('\n')[0]) as Record<string, Record<string, unknown>>;
+  assert.equal(doc.rule.ruleset, 'sigma'); assert.match(String(doc.host.name), /^srv-e2e/); assert.deepEqual(doc.threat.technique, { id: ['T1078'] });
+
+  const list = await req('/api/sigma');
+  const r = (list.json.rules as { id: string; author: string; enabled: boolean; logsource: string }[]).find(x => x.id === 'SIGMA-5F0C2A8E1D')!;
+  assert.equal(r.author, 'Équipe e2e'); assert.equal(r.logsource, 'linux / auth');
+  assert.match((await req(`/api/sigma/${r.id}/yaml`)).text, /e2esigma-marqueur/);
+  assert.equal((await req(`/api/sigma/${r.id}`, { body: { enabled: false } })).status, 200);
+  assert.equal(((await req('/api/sigma')).json.active), 0, 'désactivée = retirée du moteur');
+  assert.equal((await req('/api/sigma/SIGMA-INCONNU', { body: { enabled: true } })).status, 404);
+  assert.equal((await req(`/api/sigma/${r.id}`, { body: { enabled: 'oui' } })).status, 400);
+  assert.equal((await req('/api/sigma/bulk', { body: { action: 'enable' } })).json.changed, 1);
+  assert.equal((await req(`/api/sigma/${r.id}`, { body: { delete: true } })).status, 200);
+  assert.equal(((await req('/api/sigma')).json.rules as unknown[]).length, 0);
+  assert.equal((await req('/api/sigma/bulk', { body: { action: 'drop table' } })).status, 400);
+  // Sans session ou sans jeton CSRF : refusé.
+  assert.equal((await req('/api/sigma/import', { body: { yaml }, auth: false })).status, 401);
+  assert.equal((await req('/api/sigma/import', { body: { yaml }, csrf: false })).status, 403);
+  const audit = await req('/api/audit/search?q=Sigma');
+  assert.match(audit.text, /Règles Sigma importées : 1 ajoutée/); assert.match(audit.text, /Règle Sigma supprimée : Connexion e2e Sigma/);
 });
 
 test('rapport hebdomadaire : aperçu isolé, envoi refusé sans canal abonné', async () => {

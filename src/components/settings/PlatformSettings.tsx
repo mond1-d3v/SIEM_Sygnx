@@ -5,6 +5,7 @@ import { Check, Plus, Pencil, Trash2, FlaskConical, Database, Archive, ShieldAle
 import { Card, Toggle, Segmented, Modal } from '../ui';
 import { toast } from '../toast';
 import { api, errorText } from '../../data/api';
+import { SigmaRules } from './SigmaRules';
 
 type V = number | boolean | string | string[] | number[];
 type Vals = Record<string, V>;
@@ -82,6 +83,7 @@ export function PlatformSection({ sec }: { sec: Sec }) {
       <SectionForm key={JSON.stringify(data.values[sec])} sec={sec} saved={data.values[sec]} defaults={data.defaults[sec]} webAttestedBy={data.webAttestedBy} onSaved={load} />
       {sec === 'rules' && <BuiltinRules list={data.builtin} onChange={load} />}
       {sec === 'rules' && <CustomRules list={data.custom} onChange={load} />}
+      {sec === 'rules' && <SigmaRules />}
       {sec === 'retention' && <Storage data={data} onChange={load} />}
     </>
   );

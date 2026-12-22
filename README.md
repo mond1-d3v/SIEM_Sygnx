@@ -137,6 +137,15 @@ docker compose restart sygnx   # (ou « up -d » s'il était arrêté) : la rest
 
 Paramètres › Clés API : clés à durée limitée, lecture seule ou lecture + incidents, jamais d'administration.
 En-tête `Authorization: Bearer sgx_…` ; description OpenAPI 3.1 sur `/api/openapi.json`.
+Export des événements au format ECS (Elastic Common Schema, NDJSON) : `/api/events/export?q=…`,
+ou bouton « ECS » de la Recherche, pour Elasticsearch, OpenSearch, Splunk ou Sentinel.
+
+### Règles Sigma
+
+Paramètres › Règles & alertes › Règles Sigma : « Paquet SigmaHQ » télécharge la dernière publication officielle
+(règles stables et testées, environ 1 100 applicables), « Importer des .yml » ajoute vos propres règles après un
+essai sur les derniers événements. Les règles dont la source de journaux n'est pas collectée sont refusées avec
+la raison. Couverture complète côté Windows avec Winlogbeat + Sysmon ; l'agent Sygnx couvre le journal Sécurité.
 
 ## Ce que l'agent peut et ne peut pas faire
 
@@ -159,7 +168,7 @@ Le serveur ne contacte que :
 | `services.nvd.nist.gov`, `raw.githubusercontent.com` | Score CVSS | Identifiants CVE publics |
 | `api.github.com` | Nouvelles versions de Sygnx (`SYGNX_UPDATE_CHECK=0` pour couper) | Rien |
 | `download.db-ip.com`, `www.spamhaus.org`, `feodotracker.abuse.ch`, `rules.emergingthreats.net` | Pays (DB-IP Lite, CC BY 4.0) et listes d'adresses malveillantes, chaque mois et chaque jour (`SYGNX_GEOIP=0` pour couper) | Rien (téléchargement ; les adresses sont consultées localement) |
-| `github.com`, `ghcr.io` | Trivy et sa base, seulement si vous l'installez | Rien |
+| `github.com`, `ghcr.io` | Trivy et sa base, règles SigmaHQ, seulement à votre demande | Rien |
 | `crt.sh`, DNS | Diagnostic d'exposition d'un domaine vérifié | Le nom de domaine |
 | Vos services | Connecteurs et notifications que vous configurez | Ce que vous choisissez d'envoyer |
 
@@ -217,7 +226,7 @@ deploy/              nginx.conf, sygnx.service
 - [x] Sauvegarde et restauration en un clic
 - [ ] Paquets signés (.deb, .rpm, .msi), image GHCR, SBOM et signature cosign des publications
 - [x] Pays et réputation des adresses IP (bases téléchargées, consultation locale)
-- [ ] Règles Sigma, normalisation ECS complète
+- [x] Règles Sigma (SigmaHQ et import), export ECS
 - [x] Rapport hebdomadaire par e-mail et messagerie
 - [ ] Horodatage qualifié (RFC 3161) des dossiers de preuves
 - [ ] SSO OIDC (Microsoft Entra ID d'abord)

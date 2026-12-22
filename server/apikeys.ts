@@ -24,6 +24,7 @@ export const API_ROUTES: { method: 'GET' | 'POST'; path: string; scope: Scope; s
   { method: 'GET', path: '/api/version', scope: 'read', summary: 'Version du serveur', tag: 'Plateforme' },
   { method: 'GET', path: '/api/console/snapshot', scope: 'read', summary: 'Vue d\'ensemble : agents, score, alertes récentes', tag: 'Plateforme' },
   { method: 'GET', path: '/api/events', scope: 'read', summary: 'Recherche d\'événements (langage de recherche Sygnx)', tag: 'Événements', query: ['q', 'from', 'to', 'limit', 'before'] },
+  { method: 'GET', path: '/api/events/export', scope: 'read', summary: 'Export NDJSON au format ECS (Elastic Common Schema), 10 000 événements par défaut, 50 000 au plus', tag: 'Événements', query: ['q', 'from', 'to', 'limit'] },
   { method: 'GET', path: '/api/events/top', scope: 'read', summary: 'Valeurs les plus fréquentes d\'un champ', tag: 'Événements', query: ['field', 'q', 'from', 'to'] },
   { method: 'GET', path: '/api/incidents', scope: 'read', summary: 'Liste des incidents', tag: 'Incidents', query: ['status'] },
   { method: 'GET', path: '/api/incidents/:id', scope: 'read', summary: 'Détail d\'un incident (alertes, chronologie, commentaires)', tag: 'Incidents' },

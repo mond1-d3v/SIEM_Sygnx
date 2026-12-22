@@ -74,6 +74,9 @@ const PE: Pattern[] = [
   { test: (_, __, f) => !!f.src_reputation, rule: { id: 'SX-90011', level: 6, mitre: 'T1595', tactic: 'Reconnaissance', title: 'Activité depuis une adresse malveillante connue' } },
 ];
 let enricher: ((f: F) => void) | null = null;
+let sigma: ((msg: string, source: string, f: F) => Rule[]) | null = null;
+/** Branché par sigma-store.ts : règles Sigma actives (compilées, indexées par source). */
+export function setSigmaMatcher(fn: ((msg: string, source: string, f: F) => Rule[]) | null) { sigma = fn; }
 /** Branché par geoip.ts : ajoute src_country / src_reputation (et dst_*) aux champs avant les règles PE. */
 export function setEnricher(fn: (f: F) => void) { enricher = fn; }
 
@@ -146,6 +149,12 @@ export function classify(msg: string, source: string, level: Level, fields: Reco
       const lv = overrides.get(p.rule.id);
       found.push(lv === undefined ? p.rule : { ...p.rule, level: lv });
     }
+  }
+  // 5. Règles Sigma importées (après enrichissement : elles voient aussi pays et réputation).
+  if (sigma) {
+    let got: Rule[] = [];
+    try { got = sigma(msg, source, out); } catch { /* jamais bloquant */ }
+    for (const r of got) { hits.set(r.id, (hits.get(r.id) ?? 0) + 1); found.push(r); }
   }
   if (!found.length) { const r = { id: `SX-L${BY_LEVEL[level]}`, level: BY_LEVEL[level] }; return { rule: r, rules: [r], fields: out }; }
   // Tri stable par gravité décroissante : à égalité, l'ordre de déclaration (organisation d'abord) est conservé.

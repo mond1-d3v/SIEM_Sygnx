@@ -106,7 +106,7 @@ const ALL_SECTIONS: { grp: string; items: Section[] }[] = [
       { title: 'Jeux de règles', fields: [
         { k: 'rsCore', label: 'Règles Sygnx (cœur)', type: 'toggle', def: true, locked: 'Toujours actives' },
         { k: 'rsEt', label: 'Emerging Threats Open (Suricata)', type: 'toggle', def: true, planned: true },
-        { k: 'rsSigma', label: 'Règles Sigma communautaires', type: 'toggle', def: true, planned: true },
+        { k: 'rsSigma', label: 'Règles Sigma communautaires (SigmaHQ)', type: 'toggle', def: true },
         { k: 'rsEtPro', label: 'ET Pro (Proofpoint)', type: 'toggle', def: false, pro: true, planned: true },
       ] },
       { title: 'Réponse active', fields: [
@@ -250,7 +250,6 @@ export const ALL = SECTIONS.flatMap(g => g.items);
 /** Feuille de route : fonctionnalités annoncées comme prévues, jamais présentées comme disponibles. */
 export const ROADMAP: { t: string; d: string }[] = [
   { t: 'Authentification unique (SSO)', d: 'OpenID Connect avec Microsoft Entra ID en priorité, puis SAML.' },
-  { t: 'Règles Sigma', d: 'Chargement des règles communautaires SigmaHQ, compilées vers le moteur Sygnx.' },
   { t: 'Réponse active encadrée', d: "Blocage d'IP via un bouncer CrowdSec, depuis une liste blanche d'actions, avec validation humaine et trace." },
   { t: 'Archivage froid', d: 'Export compressé des événements anciens vers un stockage S3 compatible.' },
   { t: 'Pseudonymisation RGPD et scellement des journaux', d: 'Masquage des données personnelles après un délai, horodatage qualifié des journaux.' },

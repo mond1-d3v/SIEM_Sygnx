@@ -269,7 +269,16 @@ export function fromBeat(doc: Record<string, unknown>, src: Src, now = Date.now(
     const prov = s(winlog.provider_name, 80); if (prov) fields.provider = prov;
     const ed = o(winlog.event_data);
     const user = s(ed.TargetUserName, 80) ?? s(o(doc.user).name, 80); if (user) fields.user = user;
-    const ip = s(ed.IpAddress, 64) ?? s(o(doc.source).ip, 64); if (ip && ip !== '-') fields.src_ip = ip;
+    const ip = s(ed.IpAddress, 64) ?? s(ed.SourceIp, 64) ?? s(o(doc.source).ip, 64); if (ip && ip !== '-') fields.src_ip = ip;
+    const dst = s(ed.DestinationIp, 64); if (dst) fields.dst_ip = dst;
+    // Données de l'événement sous leurs noms d'origine (Sysmon, Security…) : règles Sigma et recherche par champ.
+    let kept = 0;
+    for (const [k, v] of Object.entries(ed)) {
+      if (kept >= 48 || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(k) || k in fields) continue;
+      const val = s(v, k === 'ScriptBlockText' ? 4000 : 2000);
+      if (val === undefined || val === '' || val === '-') continue;
+      fields[k] = val; kept++;
+    }
   } else {
     const sys = o(log.syslog);
     source = (s(proc.name, 40) ?? s(sys.appname, 40) ?? '').replace(/\[.*$/, '');
