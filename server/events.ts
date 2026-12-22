@@ -31,7 +31,6 @@ END;
 `);
 // Base créée par une version antérieure : index plein texte et compteurs reconstruits une fois.
 if (!ftsExisted) db.exec("INSERT INTO events_fts (events_fts) VALUES ('rebuild')");
-if (!db.prepare('SELECT 1 FROM event_stats LIMIT 1').get() && db.prepare('SELECT 1 FROM events LIMIT 1').get()) backfillStats();
 
 // ---------------------------------------------------------------- Compteurs horaires
 const HOUR = 3_600_000;
@@ -52,6 +51,9 @@ function dims(level: string, rlevel: number, mitre: string | null | undefined, s
   if (mitre) d.push(['mitre', mitre]);
   return d;
 }
+
+// Après les définitions ci-dessus (bucketOf est une constante : l'appeler plus tôt plante au démarrage).
+if (!db.prepare('SELECT 1 FROM event_stats LIMIT 1').get() && db.prepare('SELECT 1 FROM events LIMIT 1').get()) backfillStats();
 
 // ---------------------------------------------------------------- Insertion
 export interface NewEvent { agentId?: string | null; host: string; ts: number; source: string; level: Level; msg: string; fields: Record<string, string> }
