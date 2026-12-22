@@ -151,7 +151,7 @@ export function mdToHtml(md: string, esc: (s: string) => string): string {
     flush();
     if (line.startsWith('### ')) out.push(`<h3>${inline(line.slice(4))}</h3>`);
     else if (line.startsWith('## ')) out.push(`<h2>${inline(line.slice(3))}</h2>`);
-    else if (line.startsWith('# ')) continue; // titre porté par l'en-tête du document
+    else if (line.startsWith('# ')) out.push(`<h1>${inline(line.slice(2))}</h1>`);
     else if (line === '---') out.push('<hr>');
     else if (line.trim()) out.push(`<p>${inline(line)}</p>`);
   }
