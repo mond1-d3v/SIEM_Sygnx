@@ -14,12 +14,14 @@ import { seal, unseal, allow, sha256 } from './security.ts';
 import { sevOfLevel } from './rules.ts';
 import { dedupMinutes } from './settings.ts';
 import { sendMail, EMAIL_RE, type SmtpConfig } from './smtp.ts';
+import { buildDigest, digestHtml, digestJson, digestSubject, digestText, weekKey } from './digest.ts';
 
 db.exec(`CREATE TABLE IF NOT EXISTS notify_channels (
   id TEXT PRIMARY KEY, type TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL, host TEXT NOT NULL, secret TEXT,
   min_level INTEGER NOT NULL DEFAULT 10, enabled INTEGER NOT NULL DEFAULT 1, created_by TEXT NOT NULL, created_at INTEGER NOT NULL,
   last_ok INTEGER, last_error TEXT
 )`);
+try { db.exec('ALTER TABLE notify_channels ADD COLUMN digest INTEGER NOT NULL DEFAULT 0'); } catch { /* colonne déjà présente */ }
 
 const TYPES = ['email', 'slack', 'teams', 'mattermost', 'discord', 'webhook'] as const;
 type Type = typeof TYPES[number];
@@ -178,12 +180,15 @@ function payload(type: Type, r: Rendered) {
 }
 
 // ---------------------------------------------------------------- Envoi
-interface Row { id: string; type: string; name: string; url: string; host: string; secret: string | null; min_level: number; enabled: number; created_by: string; created_at: number; last_ok: number | null; last_error: string | null }
+interface Row { id: string; type: string; name: string; url: string; host: string; secret: string | null; min_level: number; enabled: number; digest: number; created_by: string; created_at: number; last_ok: number | null; last_error: string | null }
 const heloHost = () => { try { return config.publicUrl ? new URL(config.publicUrl).hostname : 'sygnx.local'; } catch { return 'sygnx.local'; } };
 
 async function deliver(row: Pick<Row, 'id' | 'type' | 'url' | 'secret'>, d: Data, persist = true) {
+  return transport(row, renderFor(row.type as Type, d), persist);
+}
+/** Envoie un message déjà rendu (alerte ou rapport) sur un canal : e-mail, messagerie ou webhook signé. */
+async function transport(row: Pick<Row, 'id' | 'type' | 'url' | 'secret'>, r: Rendered, persist = true) {
   const type = row.type as Type;
-  const r = renderFor(type, d);
   try {
     if (type === 'email') {
       const cfg = JSON.parse(unseal(row.url)) as SmtpConfig;
@@ -222,7 +227,7 @@ function smtpFrom(b: Record<string, unknown>): SmtpConfig {
 const out = (r: Row) => {
   let extra: Record<string, unknown> = {};
   if (r.type === 'email') { try { const c = JSON.parse(unseal(r.url)) as SmtpConfig; extra = { smtp: { host: c.host, port: c.port, security: c.security, user: c.user ?? null, from: c.from, fromName: c.fromName, to: c.to } }; } catch { /* config illisible */ } }
-  return { id: r.id, type: r.type, name: r.name, host: r.host, minLevel: r.min_level, enabled: !!r.enabled, createdBy: r.created_by, createdAt: r.created_at, lastOk: r.last_ok, lastError: r.last_error, ...extra };
+  return { id: r.id, type: r.type, name: r.name, host: r.host, minLevel: r.min_level, enabled: !!r.enabled, digest: !!r.digest, createdBy: r.created_by, createdAt: r.created_at, lastOk: r.last_ok, lastError: r.last_error, ...extra };
 };
 
 // Aperçus HTML servis dans une iframe isolée (CSP « sandbox » : aucun script, aucun accès à la console).
@@ -273,8 +278,10 @@ export function registerNotifyRoutes() {
     const b = await readJson(c, 1024);
     const minLevel = b.minLevel === undefined ? r.min_level : Math.min(15, Math.max(3, Number(b.minLevel) || r.min_level));
     const enabled = b.enabled === undefined ? r.enabled : b.enabled ? 1 : 0;
-    db.prepare('UPDATE notify_channels SET min_level = ?, enabled = ? WHERE id = ?').run(minLevel, enabled, r.id);
-    const changes = [...(minLevel !== r.min_level ? [`Niveau minimal : ${r.min_level} → ${minLevel}`] : []), ...(enabled !== r.enabled ? [`État : ${r.enabled ? 'actif' : 'suspendu'} → ${enabled ? 'actif' : 'suspendu'}`] : [])];
+    const digest = b.digest === undefined ? r.digest : b.digest === true ? 1 : 0;
+    db.prepare('UPDATE notify_channels SET min_level = ?, enabled = ?, digest = ? WHERE id = ?').run(minLevel, enabled, digest, r.id);
+    const changes = [...(minLevel !== r.min_level ? [`Niveau minimal : ${r.min_level} → ${minLevel}`] : []), ...(enabled !== r.enabled ? [`État : ${r.enabled ? 'actif' : 'suspendu'} → ${enabled ? 'actif' : 'suspendu'}`] : []),
+      ...(digest !== r.digest ? [`Rapport hebdomadaire : ${digest ? 'activé' : 'désactivé'}`] : [])];
     if (changes.length) audit({ login: s.user.login, ip: c.ip, category: 'integration', action: `Canal d'alerte modifié : ${r.name}`, target: r.host, changes, result: 'success' });
     return out(db.prepare('SELECT * FROM notify_channels WHERE id = ?').get(r.id) as unknown as Row);
   });
@@ -328,6 +335,24 @@ export function registerNotifyRoutes() {
     previews.set(id, { html: r.html, owner: s.user.login, exp: now + 10 * 60_000 });
     return { subject: r.subject, text: r.text, previewId: id };
   });
+  // Rapport hebdomadaire : aperçu (même iframe isolée que les modèles) et envoi immédiat aux canaux abonnés.
+  route('POST', '/api/notify/digest/preview', c => {
+    const s = requireUser(c, 'admin');
+    const id = randomBytes(12).toString('hex');
+    for (const [k, p] of previews) if (p.exp < Date.now()) previews.delete(k);
+    const d = buildDigest();
+    previews.set(id, { html: digestHtml(d), owner: s.user.login, exp: Date.now() + 10 * 60_000 });
+    return { id, subject: digestSubject(d), text: digestText(d) };
+  });
+  route('POST', '/api/notify/digest/send', async c => {
+    const s = requireUser(c, 'admin');
+    if (!allow(`digest-send:${s.user.login}`, 3, 10 * 60_000)) throw new HttpError(429, 'trop_de_requetes');
+    const r = await sendDigest();
+    audit({ login: s.user.login, ip: c.ip, category: 'integration', action: 'Rapport hebdomadaire envoyé à la demande', changes: [`${r.sent} canal(aux) servi(s), ${r.failed} en échec`], result: r.failed && !r.sent ? 'failed' : 'success' });
+    if (!r.sent && !r.failed) throw new HttpError(409, 'aucun_canal_rapport');
+    return r;
+  });
+
   route('GET', '/api/notify/preview/:id', (c: Ctx) => {
     const s = requireUser(c);
     const p = previews.get(c.params.id);
@@ -370,4 +395,30 @@ export async function notifyNotice(titre: string, message: string) {
   const d = { ...buildData([a], 0), titre: titre.slice(0, 200) };
   for (const ch of chans) await deliver(ch, d).catch(() => undefined);
 }
-export function startNotify() { setInterval(() => void dispatch().catch(() => undefined), 30_000).unref(); }
+/** Rapport hebdomadaire à tous les canaux actifs qui l'ont demandé. */
+export async function sendDigest(now = Date.now()) {
+  const chans = db.prepare('SELECT * FROM notify_channels WHERE enabled = 1 AND digest = 1').all() as unknown as Row[];
+  const d = buildDigest(now);
+  let sent = 0, failed = 0;
+  for (const ch of chans) {
+    const type = ch.type as Type;
+    const r: Rendered = type === 'email' ? { subject: digestSubject(d), html: digestHtml(d), text: digestText(d) }
+      : type === 'webhook' ? { text: JSON.stringify(digestJson(d)) } : { text: digestText(d).slice(0, FORMATS[type].max) };
+    try { await transport(ch, r); sent++; } catch { failed++; }
+  }
+  return { sent, failed };
+}
+/** Le lundi à partir de 8 h (heure de Paris), une fois par semaine ; rattrapé si le serveur était arrêté. */
+async function weekly() {
+  const w = weekKey();
+  if (!w.due || getSetting('digest.lastWeek') === w.key) return;
+  setSetting('digest.lastWeek', w.key);
+  const r = await sendDigest();
+  if (r.sent || r.failed) audit({ login: 'sygnx', category: 'integration', action: 'Rapport hebdomadaire envoyé', changes: [`Semaine ${w.key} : ${r.sent} canal(aux) servi(s), ${r.failed} en échec`], result: r.failed && !r.sent ? 'failed' : 'success' });
+}
+export function startNotify() {
+  setInterval(() => void dispatch().catch(() => undefined), 30_000).unref();
+  // Premier démarrage : la semaine en cours est considérée comme servie (pas d'envoi surprise à l'installation).
+  if (!getSetting('digest.lastWeek')) setSetting('digest.lastWeek', weekKey().key);
+  setInterval(() => void weekly().catch(() => undefined), 10 * 60_000).unref();
+}

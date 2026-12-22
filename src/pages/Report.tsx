@@ -1,25 +1,22 @@
 import { useMemo, useState } from 'react';
 import { Printer, TrendingUp, TrendingDown, AlertTriangle, CheckCircle2, Gavel, Mail } from 'lucide-react';
-import { Card, LineChart, Toggle, Help } from '../components/ui';
+import { Card, LineChart, Help } from '../components/ui';
 import { scoreColor } from '../components/meta';
-import { toast } from '../components/toast';
 import { record } from '../activity/journal';
 import { useControls } from '../data/compliance';
 import { useRemediationLog } from '../data/remediation';
 import { GRADE_COLOR } from '../data/exposure';
 import { scoreHistory, org, DEMO } from '../data/mock';
 import { useOpenFindings } from '../data/remediation';
-import { persisted, useStore } from '../lib/persisted';
+import { writeRaw } from '../security/storage';
 import { PAGE_HELP } from '../data/help';
 
-const sub = persisted<boolean>('vigilo-report-sub', (v): v is boolean => typeof v === 'boolean', () => false);
 // Panel indicatif (démonstration) : en production, médiane anonymisée des clients du même secteur et de même taille.
 const PANEL = { median: 67, top: 84, label: 'Industrie · 100 à 250 salariés' };
 
 export default function Report() {
   const { controls, signals: s, coverage } = useControls();
   const applied = useRemediationLog().filter(a => !a.rolledBack);
-  const subscribed = useStore(sub);
   const [month] = useState(() => new Date().toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }));
   const open = useOpenFindings();
   const delta = scoreHistory.length > 1 ? s.posture - scoreHistory[0] : undefined;
@@ -58,7 +55,7 @@ export default function Report() {
       <div className="page-head">
         <div><h1 className="page-title">Rapport de direction · {month}<Help text={PAGE_HELP.report} label="Rapport de direction" /></h1><p className="page-sub">{org.name} · une page pour décider, sans jargon technique</p></div>
         <div className="page-actions no-print">
-          <label className="row" style={{ gap: 8, fontSize: 13 }}><Mail size={15} className="faint" />Envoi automatique le 1er du mois<Toggle on={subscribed} onChange={v => { sub.set(v); record({ category: 'config', action: `Envoi mensuel du rapport de direction ${v ? 'activé' : 'désactivé'}` }); toast(v ? 'Envoi mensuel activé (phase 2 : e-mail aux dirigeants)' : 'Envoi mensuel désactivé', 'info'); }} /></label>
+          <button className="btn" onClick={() => { writeRaw('vigilo-settings-tab', 'notifs', 'session'); location.hash = 'settings'; }}><Mail size={15} />Recevoir chaque lundi par e-mail</button>
           <button className="btn primary" onClick={() => { record({ category: 'export', action: 'Impression / PDF du rapport de direction', result: 'info' }); window.print(); }}><Printer size={15} />Imprimer ou PDF</button>
         </div>
       </div>

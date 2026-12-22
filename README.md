@@ -215,7 +215,8 @@ deploy/              nginx.conf, sygnx.service
 - [x] Sauvegarde et restauration en un clic
 - [ ] Paquets signés (.deb, .rpm, .msi), image GHCR, SBOM et signature cosign des publications
 - [ ] Règles Sigma, normalisation ECS complète, GeoIP
-- [ ] Horodatage qualifié (RFC 3161) des dossiers de preuves, rapport hebdomadaire par e-mail
+- [x] Rapport hebdomadaire par e-mail et messagerie
+- [ ] Horodatage qualifié (RFC 3161) des dossiers de preuves
 - [ ] SSO OIDC (Microsoft Entra ID d'abord)
 - [ ] Multi-organisation pour les prestataires
 - [ ] Audit de sécurité indépendant

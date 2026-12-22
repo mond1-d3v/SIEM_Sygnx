@@ -11,7 +11,7 @@ import { DEMO } from '../../data/mock';
 import { remoteState, ago } from '../../data/remote';
 
 type Type = 'email' | 'teams' | 'slack' | 'mattermost' | 'discord' | 'webhook';
-interface Channel { id: string; type: Type; name: string; host: string; minLevel: number; enabled: boolean; createdBy: string; createdAt: number; lastOk: number | null; lastError: string | null; smtp?: { host: string; port: number; security: string; user: string | null; from: string; fromName: string; to: string[] } }
+interface Channel { id: string; type: Type; name: string; host: string; minLevel: number; enabled: boolean; digest?: boolean; createdBy: string; createdAt: number; lastOk: number | null; lastError: string | null; smtp?: { host: string; port: number; security: string; user: string | null; from: string; fromName: string; to: string[] } }
 interface Tpl { type: Type; language: string; subject: boolean | string; max: number; note: string; body: string; custom: boolean; updatedBy?: string; updatedAt?: number; defaultSubject?: string }
 const TYPES: { t: Type; label: string; logo: string; url?: string; help: string }[] = [
   { t: 'email', label: 'E-mail (SMTP)', logo: 'microsoft', help: 'Serveur d\'envoi de votre messagerie : Microsoft 365 (smtp.office365.com, 587, STARTTLS), Google Workspace (smtp.gmail.com, 587, mot de passe d\'application), ou relais interne.' },
@@ -25,7 +25,7 @@ const label = (t: Type) => TYPES.find(x => x.t === t)!.label;
 const LEVELS = [{ v: '12', l: 'Critique (≥ 12)' }, { v: '10', l: 'Élevée (≥ 10)' }, { v: '7', l: 'Moyenne (≥ 7)' }, { v: '3', l: 'Toutes (≥ 3)' }];
 
 const DEMO_CHANNELS: Channel[] = [
-  { id: 'd1', type: 'email', name: 'Équipe SecOps', host: 'smtp.office365.com:587', minLevel: 10, enabled: true, createdBy: 'visiteur-demo', createdAt: Date.now() - 9e8, lastOk: Date.now() - 4e6, lastError: null, smtp: { host: 'smtp.office365.com', port: 587, security: 'starttls', user: 'alertes@groupe-horizon.example', from: 'alertes@groupe-horizon.example', fromName: 'Sygnx', to: ['secops@groupe-horizon.example'] } },
+  { id: 'd1', type: 'email', name: 'Équipe SecOps', host: 'smtp.office365.com:587', minLevel: 10, enabled: true, digest: true, createdBy: 'visiteur-demo', createdAt: Date.now() - 9e8, lastOk: Date.now() - 4e6, lastError: null, smtp: { host: 'smtp.office365.com', port: 587, security: 'starttls', user: 'alertes@groupe-horizon.example', from: 'alertes@groupe-horizon.example', fromName: 'Sygnx', to: ['secops@groupe-horizon.example'] } },
   { id: 'd2', type: 'teams', name: 'Canal SOC', host: 'prod-00.westeurope.logic.azure.com', minLevel: 12, enabled: true, createdBy: 'visiteur-demo', createdAt: Date.now() - 8e8, lastOk: Date.now() - 2e7, lastError: null },
 ];
 
@@ -44,7 +44,7 @@ export function NotifySettings() {
     setBusy(c.id);
     void api<Channel>(`/api/notify/channels/${c.id}/test`, { method: 'POST', body: {} }).then(() => { toast(`Message de test envoyé à ${c.name}`); load(); }, e => { toast(errorText(e), 'crit'); load(); }).finally(() => setBusy(''));
   };
-  const update = (c: Channel, body: { minLevel?: number; enabled?: boolean }) => {
+  const update = (c: Channel, body: { minLevel?: number; enabled?: boolean; digest?: boolean }) => {
     if (DEMO) { setList(l => l!.map(x => (x.id === c.id ? { ...x, ...body } : x))); return; }
     void api<Channel>(`/api/notify/channels/${c.id}/update`, { method: 'POST', body }).then(() => { toast('Canal modifié · modification tracée'); load(); }, e => toast(errorText(e), 'crit'));
   };
@@ -65,6 +65,7 @@ export function NotifySettings() {
               <div className="row" style={{ gap: 12, alignItems: 'flex-start' }}><BrandIcon name={TYPES.find(t => t.t === c.type)?.logo ?? 'webhook'} size={30} />
                 <div><div className="lb">{c.name} <span className="faint" style={{ fontWeight: 400 }}>· {label(c.type)}</span></div>
                   <div className="ds">{c.smtp ? <>{c.smtp.to.join(', ')} · via {c.host} ({c.smtp.security === 'tls' ? 'TLS' : c.smtp.security === 'starttls' ? 'STARTTLS' : 'non chiffré'})</> : c.host} · ajouté par {c.createdBy}</div>
+                  <label className="row" style={{ gap: 6, fontSize: 12.5, marginTop: 5, cursor: admin ? 'pointer' : 'default' }}><input type="checkbox" disabled={!admin} checked={!!c.digest} onChange={e => update(c, { digest: e.target.checked })} />Rapport hebdomadaire (lundi 8 h)</label>
                   <div style={{ fontSize: 12, marginTop: 3 }}>{c.lastError ? <span style={{ color: 'var(--crit-ink)' }}><AlertTriangle size={12} /> Dernier envoi en échec : {c.lastError}</span> : c.lastOk ? <span className="faint"><CheckCircle2 size={12} color="var(--good)" /> Dernier envoi réussi {ago(c.lastOk)}</span> : null}</div></div></div>
               <div className="ctl row" style={{ gap: 6 }}>
                 <select className="select" style={{ height: 32, width: 150 }} disabled={!admin} value={String(c.minLevel >= 12 ? 12 : c.minLevel >= 10 ? 10 : c.minLevel >= 7 ? 7 : 3)} aria-label="Niveau minimal" onChange={e => update(c, { minLevel: Number(e.target.value) })}>{LEVELS.map(l => <option key={l.v} value={l.v}>{l.l}</option>)}</select>
@@ -74,6 +75,7 @@ export function NotifySettings() {
               </div>
             </div>))}
       </Card>
+      <WeeklyDigest admin={admin} count={(list ?? []).filter(c => c.enabled && c.digest).length} />
       <Templates admin={admin} />
       {add && <AddChannel type={add} onClose={() => setAdd(null)} onDone={(s) => { setAdd(null); load(); if (s) setSecret(s); }} />}
       {secret && <Modal title="Secret de signature du webhook" icon={<Code2 size={18} />} onClose={() => setSecret(null)} footer={<button className="btn primary" onClick={() => setSecret(null)}>J'ai copié le secret</button>}>
@@ -203,3 +205,35 @@ function Editor({ cur, vars, admin, onSaved }: { cur: Tpl; vars: [string, string
   );
 }
 const subjectOf = (t: Tpl) => (typeof t.subject === 'string' ? t.subject : t.defaultSubject ?? '');
+
+/** Rapport hebdomadaire : la semaine écoulée en une page (score, alertes, incidents, machines hors ligne, NIS2). */
+function WeeklyDigest({ admin, count }: { admin: boolean; count: number }) {
+  const [preview, setPreview] = useState<{ id?: string; subject: string; text: string } | null>(null);
+  const [busy, setBusy] = useState<'' | 'preview' | 'send'>('');
+  const show = () => {
+    if (DEMO) { setPreview({ subject: 'Sygnx · semaine du 14 décembre au 21 décembre · score 78/100 · 1 incident(s) critique(s)', text: 'Score de sécurité : 78/100 (+8 en 7 jours).\n1 incident(s) critique(s) encore ouvert(s) : à traiter en priorité.\n3 machine(s) ne remontent plus : srv-backup-02, pc-rh-04, nas-archives.\n\nAlertes : 214 (6 critiques, 21 élevées) · Incidents : 4 nouveaux, 5 clos, 2 ouverts · Machines : 9/12' }); return; }
+    setBusy('preview');
+    void api<{ id: string; subject: string; text: string }>('/api/notify/digest/preview', { method: 'POST', body: {} }).then(setPreview, e => toast(errorText(e), 'crit')).finally(() => setBusy(''));
+  };
+  const send = () => {
+    if (DEMO) { toast('Démo : aucun message n\'est envoyé.', 'info'); return; }
+    setBusy('send');
+    void api<{ sent: number; failed: number }>('/api/notify/digest/send', { method: 'POST', body: {} })
+      .then(r => toast(r.failed ? `Rapport envoyé à ${r.sent} canal(aux), ${r.failed} en échec (voir le canal)` : `Rapport envoyé à ${r.sent} canal(aux) · action tracée`, r.failed ? 'crit' : 'good'), e => toast(errorText(e), 'crit'))
+      .finally(() => setBusy(''));
+  };
+  return (
+    <Card className="set-group">
+      <div className="gh row"><div><b>Rapport hebdomadaire</b><div>Chaque lundi à 8 h (heure de Paris) : score et tendance, alertes par gravité, incidents ouverts et clos, machines qui ne remontent plus, déclarations NIS2 en cours. {count ? `${count} canal(aux) abonné(s).` : 'Cochez « Rapport hebdomadaire » sur un canal pour le recevoir.'}</div></div>
+        <div className="row" style={{ marginLeft: 'auto', gap: 6 }}>
+          <button className="btn sm" disabled={!!busy} onClick={show}>{busy === 'preview' ? <Loader2 size={13} className="spin" /> : <Eye size={13} />}Aperçu</button>
+          {admin && <button className="btn sm" disabled={!!busy || !count} onClick={send}>{busy === 'send' ? <Loader2 size={13} className="spin" /> : <Send size={13} />}Envoyer maintenant</button>}
+        </div></div>
+      {preview && <div className="set-row" style={{ display: 'block' }}>
+        <div className="field"><label>Objet</label><div className="code">{preview.subject}</div></div>
+        {preview.id ? <iframe title="Aperçu du rapport hebdomadaire" sandbox="" src={`/api/notify/preview/${preview.id}`} style={{ width: '100%', height: 620, border: '1px solid var(--border)', borderRadius: 8, background: '#fff' }} />
+          : <pre className="code" style={{ whiteSpace: 'pre-wrap' }}>{preview.text}</pre>}
+      </div>}
+    </Card>
+  );
+}

@@ -23,6 +23,7 @@ const MESSAGES: Record<string, string> = {
   base_invalide: 'La base contenue dans la sauvegarde est endommagée : rien n\'a été changé.',
   version_plus_recente: 'Cette sauvegarde vient d\'une version plus récente de Sygnx : mettez Sygnx à jour d\'abord.',
   cle_maitresse_differente: 'SYGNX_MASTER_KEY est définie sur ce serveur et diffère de la clé de la sauvegarde.',
+  aucun_canal_rapport: 'Aucun canal actif n\'est abonné au rapport hebdomadaire.',
   operation_en_cours: 'Une sauvegarde ou une restauration est déjà en cours.',
   trop_volumineux: 'Fichier trop volumineux.',
   portee_invalide: 'Portée invalide : lecture seule, ou lecture et incidents.',

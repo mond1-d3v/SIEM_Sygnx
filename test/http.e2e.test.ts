@@ -412,6 +412,19 @@ test('clés API : création confirmée par TOTP, routes fermées, lecture seule,
   assert.match(audit.text, /Clé API créée : « Grafana e2e »/); assert.match(audit.text, /Clé API révoquée : « Grafana e2e »/);
 });
 
+test('rapport hebdomadaire : aperçu isolé, envoi refusé sans canal abonné', async () => {
+  const p = await req('/api/notify/digest/preview', { body: {} });
+  assert.equal(p.status, 200, p.text);
+  assert.match(String(p.json.subject), /^Sygnx · semaine du/);
+  const html = await fetch(`${base}/api/notify/preview/${p.json.id}`, { headers: { cookie } });
+  assert.equal(html.status, 200);
+  assert.match(html.headers.get('content-security-policy') ?? '', /sandbox/);
+  assert.match(await html.text(), /Rapport hebdomadaire de sécurité/);
+  const s = await req('/api/notify/digest/send', { body: {} });
+  assert.equal(s.status, 409); assert.match(s.text, /aucun_canal_rapport/);
+  assert.equal((await req('/api/notify/channels/inconnu/update', { body: { digest: true } })).status, 404);
+});
+
 test('force brute sur la connexion : limitée (429)', async () => {
   let limited = false;
   for (let i = 0; i < 14; i++) {
