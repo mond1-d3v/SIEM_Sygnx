@@ -93,11 +93,11 @@ l'identité du workflow GitHub qui a construit la version et inscrite au journal
 
 ```sh
 # Image
-cosign verify ghcr.io/mond1-d3v/sygnx:1.4.0 \
+cosign verify ghcr.io/mond1-d3v/sygnx:1.4.1 \
   --certificate-identity-regexp '^https://github.com/mond1-d3v/SIEM_Sygnx/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 # Fichier d'une publication (paquet, script, SBOM…), avec son fichier .sigstore.json
-cosign verify-blob sygnx-agent_1.4.0_all.deb --bundle sygnx-agent_1.4.0_all.deb.sigstore.json \
+cosign verify-blob sygnx-agent_1.4.1_all.deb --bundle sygnx-agent_1.4.1_all.deb.sigstore.json \
   --certificate-identity-regexp '^https://github.com/mond1-d3v/SIEM_Sygnx/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 sha256sum -c SHA256SUMS --ignore-missing

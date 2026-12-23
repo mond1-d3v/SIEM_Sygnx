@@ -2,6 +2,45 @@
 
 Numérotation `vX.Y.Z` : Z = mise à jour mineure, Y = mise à jour majeure, X = refonte complète.
 
+## v1.4.1 — 23/12/2026
+
+Corrections après retours sur la 1.4.0.
+
+**Rôles et droits appliqués par le serveur**
+- 6 rôles au lieu de 2 : Administrateur, Analyste sécurité, Administrateur systèmes, Opérateur, Auditeur,
+  Direction (lecture seule). Le serveur vérifie le droit à chaque appel d'API : incidents, détection et réponse,
+  agents et sources, journal de tous, administration.
+- Le rôle se choisit à l'invitation et se change dans Traçabilité › Comptes. Le changement ferme les sessions du
+  compte. Les comptes « utilisateur » existants deviennent « Opérateur », sans perdre de droits.
+- Paramètres › Rôles et droits : matrice des rôles et aperçu « voir en tant que » pour les administrateurs.
+- Un test de bout en bout parcourt toutes les routes à droit et vérifie que chaque rôle sans le droit reçoit 403.
+
+**Photos de profil**
+- 20 portraits (dirigeant, analyste SOC, administrateur systèmes, conformité, juridique…). Chacun choisit le sien dans
+  Mon profil. Il est enregistré sur le serveur et visible par les autres comptes.
+
+**Rapport de direction refait**
+- Un seul document, identique à l'écran et en PDF A4 : en-tête, verdict en une phrase, indicateurs, risques
+  principaux, décisions à valider (validée / reportée, responsable, échéance), évolution, actions, visa.
+- Plus de valeurs trompeuses : un indicateur sans données affiche « Non évalué » avec la raison. Exemple : plus de
+  « 100/100 » Active Directory sans contrôleur supervisé. Le panel sectoriel fictif n'apparaît plus qu'en démo.
+
+**Vue d'ensemble refaite**
+- Nouveau bandeau (score, verdict, tendance, accès aux correctifs), 4 tuiles chiffrées cliquables, accès rapide.
+  La carte « Couverture » est retirée de la vue d'ensemble (elle reste dans l'assistant de démarrage).
+
+**Température des machines**
+- Les agents Linux (capteurs hwmon / thermal) et Windows (WMI) remontent la température du processeur. Elle est
+  affichée dans Agents & actifs. Une alerte se déclenche au franchissement de 85 °C (élevée) et de 95 °C (critique).
+  Sur une machine virtuelle, un conteneur ou WSL, aucun capteur n'est exposé : la raison est affichée.
+
+**Divers**
+- Logo de démarrage de la console redessiné en demi-blocs, adapté à la largeur du terminal.
+- Exposition externe : pas à pas pour prouver la propriété d'un domaine par enregistrement DNS TXT, sans certificat
+  ([docs/verification-domaine.md](docs/verification-domaine.md)).
+- Sauvegardes : le téléchargement unique est garanti même en cas de requêtes simultanées. Le fichier est retiré avant
+  l'envoi.
+
 ## v1.4.0 — 22/12/2026
 
 **Correctifs vérifiés jusqu'au verdict**
