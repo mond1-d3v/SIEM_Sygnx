@@ -215,12 +215,12 @@ function ingestEvents(a: AgentRow, b: Record<string, unknown>, now: number) {
 // ---------------------------------------------------------------- Routes console : jetons, agents, tâches
 export function registerConsoleAgentRoutes() {
   route('GET', '/api/enroll-tokens', c => {
-    requireUser(c, 'admin');
+    requireUser(c, 'agents.manage');
     return db.prepare('SELECT id, label, site, created_by AS createdBy, created_at AS createdAt, expires_at AS expiresAt, max_uses AS maxUses, uses, revoked FROM enroll_tokens ORDER BY created_at DESC LIMIT 100').all();
   });
 
   route('POST', '/api/enroll-tokens', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'agents.manage');
     const b = await readJson(c, 4096);
     const label = str(b.label, 'label', 2, 80);
     const site = optStr(b.site, 'site', 80) ?? '';
@@ -235,7 +235,7 @@ export function registerConsoleAgentRoutes() {
   });
 
   route('POST', '/api/enroll-tokens/:id/revoke', c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'agents.manage');
     const r = db.prepare('UPDATE enroll_tokens SET revoked = 1 WHERE id = ?').run(c.params.id);
     if (!r.changes) throw new HttpError(404, 'introuvable');
     audit({ login: s.user.login, ip: c.ip, category: 'inventory', action: 'Jeton d\'enrôlement révoqué', target: c.params.id, result: 'success' });
@@ -243,7 +243,7 @@ export function registerConsoleAgentRoutes() {
   });
 
   route('POST', '/api/agents/:id/revoke', c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'agents.manage');
     const a = db.prepare('SELECT hostname FROM agents WHERE id = ?').get(c.params.id) as { hostname: string } | undefined;
     if (!a) throw new HttpError(404, 'introuvable');
     db.prepare('UPDATE agents SET revoked = 1 WHERE id = ?').run(c.params.id);
@@ -252,7 +252,7 @@ export function registerConsoleAgentRoutes() {
   });
 
   route('POST', '/api/agents/:id', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'agents.manage');
     const b = await readJson(c, 4096);
     const a = db.prepare('SELECT hostname, site, role FROM agents WHERE id = ?').get(c.params.id) as { hostname: string; site: string; role: string } | undefined;
     if (!a) throw new HttpError(404, 'introuvable');
@@ -265,7 +265,7 @@ export function registerConsoleAgentRoutes() {
   });
 
   route('POST', '/api/agents/:id/jobs', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'agents.manage');
     const b = await readJson(c, 2048);
     const action = String(b.action ?? '');
     if (!(action in JOB_ACTIONS)) throw new HttpError(400, 'action_inconnue'); // liste blanche : jamais de commande arbitraire
@@ -280,7 +280,7 @@ export function registerConsoleAgentRoutes() {
   // Nom et adresse IP de la machine, appliqués par l'agent (service root sous Linux, SYSTEM sous Windows),
   // avec retour automatique si la machine ne joint plus Sygnx. Action sensible : code TOTP exigé.
   route('POST', '/api/agents/:id/identity', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'agents.manage');
     const b = await readJson(c, 2048);
     const a = db.prepare('SELECT hostname, ip, platform, revoked, agent_version AS v FROM agents WHERE id = ?').get(c.params.id) as { hostname: string; ip: string | null; platform: string; revoked: number; v: string | null } | undefined;
     if (!a || a.revoked) throw new HttpError(404, 'introuvable');
@@ -307,7 +307,7 @@ export function registerConsoleAgentRoutes() {
   });
 
   route('GET', '/api/jobs/:id', c => {
-    requireUser(c, 'admin');
+    requireUser(c, 'agents.manage');
     const j = db.prepare(`SELECT j.id, j.action, j.status, j.created_at AS createdAt, j.started_at AS startedAt, j.finished_at AS finishedAt, j.exit_code AS exitCode, j.output,
       a.hostname, a.ip, a.last_seen AS lastSeen FROM jobs j JOIN agents a ON a.id = j.agent_id WHERE j.id = ?`).get(c.params.id);
     if (!j) throw new HttpError(404, 'introuvable');

@@ -10,17 +10,21 @@ import {
   type Machine, type Cve, type Finding, type LogLine, type Sev, type User,
 } from './mock';
 
+import type { RoleId } from '../../server/roles.ts';
+
 interface EventOut { id: number; at: number; host: string; source: string; level: LogLine['level']; msg: string; fields: Record<string, string>; rule: string; rlevel: number; mitre?: string }
+/** Compte connecté tel que le serveur le décrit (rôle effectif, droits, photo de profil). */
+export interface Me { login: string; name: string; role: 'admin' | 'user'; roleId?: RoleId; roleLabel?: string; perms?: readonly string[]; avatar?: string | null }
 export interface Snapshot {
   serverTime: number; interval: number; publicUrl?: string;
-  me: { login: string; name: string; role: 'admin' | 'user' };
+  me: Me;
   org: typeof org;
   machines: Machine[];
   hist: Record<string, { ts: number[]; cpu: number[]; ram: number[]; disk: number[]; netIn: number[]; netOut: number[] }>;
   findings: Finding[]; logs: EventOut[]; alerts: EventOut[];
   events24h: typeof events24h; alertLevels24h: typeof alertLevels24h; mitreTop: typeof mitreTop; agentStats: typeof agentStats;
   scoreHistory: number[];
-  users: { login: string; name: string; role: 'admin' | 'user'; lastLogin: number | null; disabled: number }[];
+  users: { login: string; name: string; role: 'admin' | 'user'; roleLabel?: string; avatar?: string | null; lastLogin: number | null; disabled: number }[];
   ad: AdFacts | null;
   cves: (Cve & { estimated?: boolean; kevDue?: string; vector?: string; epssPct?: number | null; ransomware?: boolean })[];
   feeds: { kev: number; kevAt: number | null; epss: number; epssAt?: number | null; epssDate?: string; cvss?: number; kevWithCvss?: number; cvssQueue?: number; nvdKey?: boolean };
@@ -51,13 +55,15 @@ export const useRemote = () => useSyncExternalStore(subscribe, () => state);
 export const remoteState = () => state;
 
 /** Compte réellement connecté (espace réel) : session serveur, sinon identifiant de la session locale. Démo : visiteur. */
-export function currentUser(): { login: string; name: string; role: 'admin' | 'user' } {
+export function currentUser(): Me {
   if (DEMO) return { login: 'visiteur-demo', name: 'Visiteur', role: 'admin' };
   if (state.me) return state.me;
   const login = getSession()?.user ?? '';
   return { login, name: login, role: 'user' };
 }
 export const onRemote = subscribe;
+/** Photo de profil changée : appliquée tout de suite, sans attendre la prochaine actualisation. */
+export function patchMe(p: Partial<Me>) { if (state.me) { state = { ...state, me: { ...state.me, ...p }, version: state.version + 1 }; emit(); } }
 
 const replace = <T,>(arr: T[], next: T[]) => { arr.splice(0, arr.length, ...next); };
 const sevOf = (lvl: number): Sev => (lvl >= 12 ? 'critical' : lvl >= 8 ? 'high' : lvl >= 5 ? 'medium' : 'low');
@@ -91,7 +97,7 @@ function apply(s: Snapshot) {
   Object.assign(agentStats, s.agentStats);
   replace(scoreHistory, s.scoreHistory);
   replace(users, s.users.filter(u => !u.disabled).map((u): User => ({
-    login: u.login, name: u.name, role: u.role === 'admin' ? 'admin' : 'user', roleLabel: u.role === 'admin' ? 'administrateur' : 'utilisateur',
+    login: u.login, name: u.name, role: u.role === 'admin' ? 'admin' : 'user', roleLabel: u.roleLabel ?? (u.role === 'admin' ? 'Administrateur' : 'Utilisateur'), avatar: u.avatar ?? null,
     mfa: true, last: u.lastLogin ? fmtDate.format(u.lastLogin) : 'jamais',
   })));
   Object.assign(org, s.org);

@@ -151,7 +151,7 @@ export default function Dashboard() {
           <Card title="Connexions à la console" right={<button className="btn ghost sm" onClick={go('audit')}>Traçabilité<ChevronRight size={14} /></button>}>
             <div className="list">{(DEMO ? audit.filter(a => a.action === "Connexion") : logins).slice(0, 3).map((a, i) => (
               <div className="list-row" key={i}>
-                <UserAvatar login={a.login} name={users.find(u => u.login === a.login)?.name ?? a.login} size={26} me={!isDemo() && a.login === remote.me?.login} style={a.result === 'success' ? undefined : { boxShadow: '0 0 0 2px var(--crit)' }} />
+                <UserAvatar login={a.login} name={users.find(u => u.login === a.login)?.name ?? a.login} size={26} avatar={users.find(u => u.login === a.login)?.avatar} me={!isDemo() && a.login === remote.me?.login} style={a.result === 'success' ? undefined : { boxShadow: '0 0 0 2px var(--crit)' }} />
                 <div className="grow"><div className="t">{a.login}</div><div className="s mono">{a.ts.slice(0, 16)} · {a.ip}</div></div>
                 {a.result === 'success' ? <span className="badge good"><LogIn size={12} />OK</span> : <span className="badge crit"><XCircle size={12} />Échec</span>}
               </div>))}</div>

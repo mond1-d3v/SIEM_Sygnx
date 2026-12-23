@@ -278,7 +278,7 @@ export function registerNis2Routes() {
   // Déclaration (ou mise à jour des informations). La date de prise de connaissance ne peut plus changer une fois fixée :
   // les échéances légales en dépendent.
   route('POST', '/api/incidents/:id/nis2', async c => {
-    const s = requireUser(c);
+    const s = requireUser(c, 'incidents.write');
     const id = incId(c.params.id); exists(id);
     const b = await readJson(c, 48 * 1024);
     const info = cleanInfo(b.info), criteria = cleanCriteria(b.criteria);
@@ -308,7 +308,7 @@ export function registerNis2Routes() {
   });
 
   route('POST', '/api/incidents/:id/nis2/stage', async c => {
-    const s = requireUser(c);
+    const s = requireUser(c, 'incidents.write');
     const id = incId(c.params.id);
     const cur = getDecl(id);
     if (!cur) throw new HttpError(409, 'non_declare');

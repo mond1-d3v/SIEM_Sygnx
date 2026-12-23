@@ -100,7 +100,7 @@ export function verifyStatus(id: string, now = Date.now()) {
 
 export function registerVerifyRoutes() {
   route('POST', '/api/verify', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'incidents.write');
     if (!allow(`verify:${s.user.login}`, 20, 60_000)) throw new HttpError(429, 'trop_de_demandes');
     const b = await readJson(c, 16 * 1024);
     const kind = String(b.kind ?? '') as Kind;
@@ -133,7 +133,7 @@ export function registerVerifyRoutes() {
   });
 
   route('GET', '/api/verify/:id', c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'incidents.write');
     const r = runs.get(c.params.id);
     if (!r || r.by !== s.user.login) throw new HttpError(404, 'introuvable');
     const st = verifyStatus(r.id);

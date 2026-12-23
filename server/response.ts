@@ -9,7 +9,8 @@ import { config, VERSION } from './config.ts';
 import { HttpError, readJson, route } from './http.ts';
 import { allow, seal, unseal } from './security.ts';
 import { audit } from './audit.ts';
-import { requireUser, confirmOtp } from './auth.ts';
+import { requireUser, confirmOtp, roleOf } from './auth.ts';
+import { hasPerm } from './roles.ts';
 
 db.exec(`CREATE TABLE IF NOT EXISTS responses (
   id INTEGER PRIMARY KEY, ip TEXT NOT NULL, duration TEXT NOT NULL, reason TEXT NOT NULL, incident_id INTEGER,
@@ -148,12 +149,12 @@ export function registerResponseRoutes() {
     const s = requireUser(c);
     const cfg = responseConfig();
     const blocks = (db.prepare('SELECT * FROM responses ORDER BY id DESC LIMIT 200').all() as Record<string, unknown>[]).map(row);
-    return { configured: Boolean(cfg), canAct: s.user.role === 'admin' && !s.api, durations: Object.keys(DURATIONS), settings: cfg && s.user.role === 'admin' ? { url: cfg.url, machineId: cfg.machineId, protected: cfg.protected, allowPrivate: cfg.allowPrivate } : null, blocks };
+    return { configured: Boolean(cfg), canAct: hasPerm(roleOf(s.user), 'security.manage') && !s.api, durations: Object.keys(DURATIONS), settings: cfg && s.user.role === 'admin' ? { url: cfg.url, machineId: cfg.machineId, protected: cfg.protected, allowPrivate: cfg.allowPrivate } : null, blocks };
   });
 
   /** Vérification préalable (sans rien bloquer) : l'interface explique un refus avant de demander le code. */
   route('POST', '/api/response/check', async c => {
-    requireUser(c, 'admin');
+    requireUser(c, 'security.manage');
     const b = await readJson(c, 1024);
     const cfg = responseConfig();
     if (!cfg) return { ok: false, reason: 'réponse active non configurée' };
@@ -199,7 +200,7 @@ export function registerResponseRoutes() {
   });
 
   route('POST', '/api/response/block', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'security.manage');
     const b = await readJson(c, 4096);
     const cfg = responseConfig();
     if (!cfg) throw new HttpError(409, 'reponse_non_configuree');
@@ -238,7 +239,7 @@ export function registerResponseRoutes() {
   });
 
   route('POST', '/api/response/:id/revoke', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'security.manage');
     const b = await readJson(c, 1024);
     const cfg = responseConfig();
     if (!cfg) throw new HttpError(409, 'reponse_non_configuree');

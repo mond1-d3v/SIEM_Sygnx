@@ -621,6 +621,82 @@ test('un compte « utilisateur » n\'atteint aucune route d\'administration (403
   assert.equal(((await me.json()) as { user: { role: string } }).user.role, 'user');
 });
 
+// ---------------------------------------------------------------- Rôles délégués : chaque droit est vérifié par le serveur
+async function account(login: string, role: string) {
+  const inv = await req('/api/users', { body: { login, name: `Compte ${role}`, role } });
+  assert.equal(inv.status, 200, inv.text);
+  const ucode = String(inv.json.code);
+  // Activation limitée à 10 essais par minute et par adresse : on attend la fenêtre suivante plutôt que d'assouplir la limite.
+  let b = await req('/api/auth/activate/begin', { body: { code: ucode }, auth: false, csrf: false });
+  if (b.status === 429) { await new Promise(r => setTimeout(r, 61_000)); b = await req('/api/auth/activate/begin', { body: { code: ucode }, auth: false, csrf: false }); }
+  assert.equal(b.status, 200, b.text);
+  const finish = () => fetch(base + '/api/auth/activate/finish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: ucode, password: 'Role-Tres-Long-Mot-42!', otp: totp(String(b.json.secret), Math.floor(Date.now() / 30_000)) }) });
+  let f = await finish();
+  if (f.status === 429) { await new Promise(r => setTimeout(r, 61_000)); f = await finish(); }
+  assert.equal(f.status, 200, await f.clone().text());
+  const j = await f.json() as { csrf: string; user: { roleId: string; roleLabel: string; perms: string[] } };
+  const ck = (f.headers.get('set-cookie') ?? '').split(';')[0];
+  const as = async (path: string, body?: unknown) => {
+    const r = await fetch(base + path, { method: body === undefined ? 'GET' : 'POST', headers: { cookie: ck, 'x-csrf-token': j.csrf, ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await r.text(); let json: Record<string, unknown> = {}; try { json = JSON.parse(text) as Record<string, unknown>; } catch { /* vide */ }
+    return { status: r.status, json, text };
+  };
+  return { user: j.user, as };
+}
+
+test('rôles délégués : chaque route à droit refuse les rôles qui ne l\'ont pas, accepte ceux qui l\'ont', { timeout: 300_000 }, async () => {
+  const { ROLES } = await import('../server/roles.ts');
+  // Routes à droit délégué, repérées dans le code : requireUser(c, '<droit>').
+  const gated: [string, string, string][] = [];
+  const walk = (d: string) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else if (p.endsWith('.ts')) { const src = readFileSync(p, 'utf8'); for (const m of src.matchAll(/route\('(GET|POST)', '([^']+)',((?:(?!route\()[\s\S]){0,300})/g)) { const g = /requireUser\(c, '([a-z]+\.[a-z]+)'\)/.exec(m[0]); if (g) gated.push([m[1], m[2], g[1]]); } } } };
+  walk(join(ROOT, 'server'));
+  assert.ok(gated.length >= 30, `routes à droit délégué repérées : ${gated.length}`);
+  const accounts = {} as Record<string, Awaited<ReturnType<typeof account>>>;
+  for (const r of ['security', 'infra', 'auditor', 'viewer'] as const) {
+    accounts[r] = await account(`role.${r}`, r);
+    assert.equal(accounts[r].user.roleId, r);
+    assert.equal(accounts[r].user.roleLabel, ROLES[r].label);
+  }
+  const wrong: string[] = [];
+  for (const [role, a] of Object.entries(accounts)) {
+    const perms = ROLES[role as keyof typeof ROLES].perms as readonly string[];
+    for (const [m, p, perm] of gated) {
+      const r = await a.as(p.replace(/:[a-z]+/gi, '1'), m === 'POST' ? {} : undefined);
+      // Sans le droit : 403. Avec : le contrôle d'accès passe (la requête vide peut être refusée plus loin, jamais en 403 de droits).
+      if (!perms.includes(perm) && r.status !== 403) wrong.push(`${role} ${m} ${p} → ${r.status} (attendu 403)`);
+      if (perms.includes(perm) && r.json.error === 'droits_insuffisants') wrong.push(`${role} ${m} ${p} → refusé alors que le rôle a « ${perm} »`);
+    }
+    // Aucun rôle délégué n'atteint l'administration.
+    for (const p of ['/api/apikeys', '/api/platform/https', '/api/sso']) if ((await a.as(p)).status !== 403) wrong.push(`${role} GET ${p} non refusé`);
+    if ((await a.as('/api/users', { login: 'pirate', name: 'Pirate', role: 'admin' })).status !== 403) wrong.push(`${role} crée un compte`);
+  }
+  assert.deepEqual(wrong, []);
+
+  // Journal : l'auditeur voit l'activité de tous, la direction seulement la sienne.
+  const all = await accounts.auditor.as('/api/audit/search?limit=200');
+  assert.equal(all.status, 200, all.text);
+  assert.ok((all.json.logins as string[]).includes('admin.test'));
+  const own = await accounts.viewer.as('/api/audit/search?limit=200');
+  assert.deepEqual(own.json.logins, ['role.viewer']);
+  assert.equal((await accounts.auditor.as('/api/access/users')).status, 200);
+  assert.equal((await accounts.viewer.as('/api/access/users')).status, 403);
+
+  // Photo de profil : chacun la sienne, parmi les photos fournies seulement.
+  assert.equal((await accounts.viewer.as('/api/me/avatar', { avatar: '../../etc/passwd' })).status, 400);
+  assert.equal((await accounts.viewer.as('/api/me/avatar', { avatar: 'direction' })).status, 200);
+  const users = await req('/api/users');
+  assert.equal((users.json as unknown as { login: string; avatar: string | null; roleLabel: string }[]).find(u => u.login === 'role.viewer')?.avatar, 'direction');
+
+  // Changement de rôle par un administrateur : appliqué tout de suite (sessions fermées), tracé, rôle inconnu refusé.
+  assert.equal((await req('/api/users/role.viewer/role', { body: { role: 'root' } })).status, 400);
+  assert.equal((await req('/api/users/role.viewer/role', { body: { role: 'security' } })).status, 200);
+  assert.equal((await accounts.viewer.as('/api/auth/state')).json.user, null, 'session fermée au changement de rôle');
+  const list = await req('/api/access/users');
+  assert.equal((list.json.users as { login: string; roleId: string }[]).find(u => u.login === 'role.viewer')?.roleId, 'security');
+  // Le dernier administrateur ne peut pas être rétrogradé.
+  assert.equal((await req('/api/users/admin.test/role', { body: { role: 'viewer' } })).status, 400);
+});
+
 // ---------------------------------------------------------------- Sauvegarde et restauration (en dernier : redémarre le serveur)
 test('sauvegarde chiffrée téléchargée une fois, restauration vérifiée puis appliquée au redémarrage', { timeout: 180_000 }, async () => {
   assert.equal((await req('/api/backup', { body: { passphrase: 'court', otp: '000000' } })).status, 400, 'phrase trop courte, refusée avant le code');

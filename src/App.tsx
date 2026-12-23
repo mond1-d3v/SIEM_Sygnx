@@ -20,7 +20,7 @@ import { setup, useSetup } from './data/onboarding';
 import { Setup } from './components/Setup';
 import { UpdateBanner } from './components/UpdateBanner';
 import { PageBoundary } from './components/ErrorBoundary';
-import { useAccess, effectiveRole, getPreview, setPreview, can, ROUTE_PERM } from './data/access';
+import { effectiveRole, getPreview, setPreview, can, ROUTE_PERM, ROLES } from './data/access';
 import { record, flushJournal } from './activity/journal';
 import { useAssets } from './data/inventory';
 import Login from './pages/Login';
@@ -152,12 +152,13 @@ export default function App() {
   const me = demo ? { login: 'visiteur-demo', name: 'Visiteur' } : serverMe ?? remote.me ?? { login: getSession()?.user ?? '', name: getSession()?.user ?? '' };
   const [tour, setTour] = useState<number | null>(() => { const v = Number(readRaw('vigilo-tour', 'session')); return demo && Number.isInteger(v) && v >= 0 ? v : null; });
   // Rôles délégués (option) : la navigation se limite au périmètre du rôle effectif (ou de l'aperçu « voir en tant que »).
-  const access = useAccess();
   const [, setPreviewTick] = useState(0);
   useEffect(() => { const f = () => setPreviewTick(n => n + 1); window.addEventListener('sygnx:role-preview', f); return () => window.removeEventListener('sygnx:role-preview', f); }, []);
-  const role = effectiveRole(access, me.login);
-  const previewing = access.enabled ? getPreview() : null;
-  const navGroups0 = access.enabled ? groups.map(g => ({ ...g, items: g.items.filter(i => can(role, ROUTE_PERM[i.id])) })).filter(g => g.items.length) : groups;
+  const roleId = effectiveRole(); const role = { id: roleId, name: ROLES[roleId].label };
+  const previewing = getPreview();
+  // Tant que le serveur n'a pas décrit le compte, rien n'est masqué (le serveur refuse de toute façon ce qui n'est pas permis).
+  const known = demo || !!remote.me;
+  const navGroups0 = known ? groups.map(g => ({ ...g, items: g.items.filter(i => can(roleId, ROUTE_PERM[i.id])) })).filter(g => g.items.length) : groups;
   // Espace réel : pastilles calculées sur les vraies données (rien quand il n'y a rien).
   const realBadge = (id: string): NavItem['badge'] => {
     const kev = cves.filter(c => c.kev).length, crit = findings.filter(f => f.sev === 'critical').length;
@@ -264,7 +265,7 @@ export default function App() {
 
   const current = all.find(r => r.id === route) ?? all[0];
 
-  const allowed = can(role, ROUTE_PERM[current.id]);
+  const allowed = !known || can(roleId, ROUTE_PERM[current.id]);
   const Page = current.el;
   const toggle = (p: typeof pop) => (e: React.MouseEvent) => { e.stopPropagation(); setPop(x => (x === p ? '' : p)); };
 
@@ -333,7 +334,7 @@ export default function App() {
               <button className="ab-btn" style={{ padding: 2 }} onClick={toggle('user')} aria-label="Mon compte"><UserAvatar me login={me.login} name={me.name} size={32} /></button>
               {pop === 'user' && (
                 <div className="popover" style={{ width: 260 }} onClick={e => e.stopPropagation()}>
-                  <div style={{ padding: 14, display: 'flex', gap: 10, alignItems: 'center', borderBottom: '1px solid var(--border)' }}><UserAvatar me login={me.login} name={me.name} size={40} /><div><div style={{ fontWeight: 650 }}>{me.name}</div><div className="faint" style={{ fontSize: 12 }}>{demo ? 'Démo · données fictives' : `${me.login} · ${remote.me?.role === 'admin' ? 'Administrateur' : 'Utilisateur'}`}</div></div></div>
+                  <div style={{ padding: 14, display: 'flex', gap: 10, alignItems: 'center', borderBottom: '1px solid var(--border)' }}><UserAvatar me login={me.login} name={me.name} size={40} /><div><div style={{ fontWeight: 650 }}>{me.name}</div><div className="faint" style={{ fontSize: 12 }}>{demo ? 'Démo · données fictives' : `${me.login} · ${remote.me?.roleLabel ?? (remote.me?.role === 'admin' ? 'Administrateur' : 'Utilisateur')}`}</div></div></div>
                   <div style={{ padding: 6 }}>
                     <button className="menu-item" onClick={() => { writeRaw('vigilo-settings-tab', 'profile', 'session'); setPop(''); location.hash = 'settings'; window.dispatchEvent(new CustomEvent('sygnx:settings-tab', { detail: 'profile' })); }}><Smile size={15} />Changer d'avatar</button>
                     <button className="menu-item" onClick={openSetup}><Rocket size={15} />Assistant de configuration</button>
@@ -378,7 +379,7 @@ export default function App() {
                 <span className="live-tag">Flux en direct</span>
               </div>
             </div>
-            <main className="page" key={current.id}>{allowed ? <PageBoundary name={current.label}><Suspense fallback={<div className="faint" role="status" style={{ padding: 24 }}>Chargement…</div>}><Page /></Suspense></PageBoundary> : <div className="page-error" role="alert"><Lock size={22} /><div><b>Accès restreint</b><div className="faint">Votre rôle « {role.name} » ne donne pas accès à « {current.label} ». Demandez ce droit au super administrateur.</div></div></div>}</main>
+            <main className="page" key={current.id}>{allowed ? <PageBoundary name={current.label}><Suspense fallback={<div className="faint" role="status" style={{ padding: 24 }}>Chargement…</div>}><Page /></Suspense></PageBoundary> : <div className="page-error" role="alert"><Lock size={22} /><div><b>Accès restreint</b><div className="faint">Votre rôle « {role.name} » ne donne pas accès à « {current.label} ». Demandez ce droit à un administrateur.</div></div></div>}</main>
           </div>
         </div>
         {cmdk && <CommandPalette onClose={() => setCmdk(false)} />}

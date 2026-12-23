@@ -3,15 +3,15 @@
 // Chaque action est tracée dans le journal en ajout seul chaîné par SHA-256 (audit.ts).
 import { db, setSetting, getSetting } from './db.ts';
 import { HttpError, readJson, route, send, str, optStr } from './http.ts';
-import { requireUser } from './auth.ts';
+import { requireUser, roleOf } from './auth.ts';
+import { ROLES, hasPerm, parseRole, roleId, toColumns } from './roles.ts';
 import { audit, verifyAudit } from './audit.ts';
 import { sha256, token } from './security.ts';
 
 const EMAIL_RE = /^[^\s@<>"]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
-const ROLE_LABEL = { admin: 'Administrateur', user: 'Utilisateur' } as const;
 const REVIEW_DAYS = 90;
 
-interface U { id: number; login: string; name: string; role: 'admin' | 'user'; email: string | null; title: string | null; created_at: number; created_by: string | null; last_login: number | null; disabled: number; disabled_at: number | null; disabled_by: string | null }
+interface U { id: number; login: string; name: string; role: 'admin' | 'user'; profile: string | null; avatar: string | null; email: string | null; title: string | null; created_at: number; created_by: string | null; last_login: number | null; disabled: number; disabled_at: number | null; disabled_by: string | null }
 const getUser = (login: string) => db.prepare('SELECT * FROM users WHERE login = ?').get(login) as unknown as U | undefined;
 const activeAdmins = () => (db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND disabled = 0").get() as { n: number }).n;
 const newCode = () => token(9).replace(/[-_]/g, 'x').slice(0, 12).toUpperCase();
@@ -26,7 +26,7 @@ function userList() {
   return users.map(u => {
     const s = sess.find(x => x.user_id === u.id);
     return {
-      login: u.login, name: u.name, role: u.role, roleLabel: ROLE_LABEL[u.role], email: u.email, title: u.title,
+      login: u.login, name: u.name, role: u.role, roleId: roleId(u.role, u.profile), roleLabel: ROLES[roleId(u.role, u.profile)].label, avatar: u.avatar, email: u.email, title: u.title,
       createdAt: u.created_at, createdBy: u.created_by, lastLogin: u.last_login, lastIp: (lastIp.get(u.login) as { ip: string | null } | undefined)?.ip ?? null,
       disabled: !!u.disabled, disabledAt: u.disabled_at, disabledBy: u.disabled_by, mfa: true, sessions: s?.n ?? 0, lastSeen: s?.seen ?? null,
       failed30d: (fails.get(u.login, since) as { n: number }).n,
@@ -59,9 +59,10 @@ const csvCell = (v: unknown) => { let s = v == null ? '' : String(v); if (/^[=+\
 
 export function registerAccessRoutes() {
   route('GET', '/api/access/users', c => {
-    requireUser(c, 'admin');
-    const invites = (db.prepare('SELECT hash, login, name, role, expires, created_by, created_at, reset FROM invites WHERE login IS NOT NULL AND expires > ? ORDER BY created_at DESC').all(Date.now()) as { hash: string; login: string; name: string; role: string; expires: number; created_by: string | null; created_at: number | null; reset: number }[])
-      .map(i => ({ id: i.hash.slice(0, 16), login: i.login, name: i.name, role: i.role, expires: i.expires, createdBy: i.created_by, createdAt: i.created_at, reset: !!i.reset }));
+    // Auditeurs et analystes (droit audit.all) consultent la revue des accès ; seuls les administrateurs la modifient.
+    requireUser(c, 'audit.all');
+    const invites = (db.prepare('SELECT hash, login, name, role, profile, expires, created_by, created_at, reset FROM invites WHERE login IS NOT NULL AND expires > ? ORDER BY created_at DESC').all(Date.now()) as { hash: string; login: string; name: string; role: string; profile: string | null; expires: number; created_by: string | null; created_at: number | null; reset: number }[])
+      .map(i => ({ id: i.hash.slice(0, 16), login: i.login, name: i.name, role: i.role, roleLabel: ROLES[roleId(i.role, i.profile)].label, expires: i.expires, createdBy: i.created_by, createdAt: i.created_at, reset: !!i.reset }));
     const sessions = (db.prepare('SELECT s.id, s.created_at, s.last_seen, s.ip, s.ua, u.login FROM sessions s JOIN users u ON u.id = s.user_id ORDER BY s.last_seen DESC').all() as { id: string; created_at: number; last_seen: number; ip: string | null; ua: string | null; login: string }[])
       .map(s => ({ id: s.id.slice(0, 16), login: s.login, createdAt: s.created_at, lastSeen: s.last_seen, ip: s.ip, client: s.ua }));
     const r = lastReview();
@@ -88,13 +89,16 @@ export function registerAccessRoutes() {
     const u = getUser(c.params.login); if (!u) throw new HttpError(404, 'introuvable');
     if (u.id === s.user.id) throw new HttpError(400, 'impossible_sur_soi');
     const b = await readJson(c, 1024);
-    const role = b.role === 'admin' ? 'admin' : b.role === 'user' ? 'user' : null;
-    if (!role) throw new HttpError(400, 'champ_invalide', 'role');
-    if (role === u.role) return { ok: true };
-    if (u.role === 'admin' && !u.disabled && activeAdmins() <= 1) throw new HttpError(400, 'dernier_admin');
-    db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, u.id);
+    // Compatibilité : « user » seul désigne l'opérateur (ancien rôle unique des non-administrateurs).
+    const next = b.role === 'user' ? 'operator' : parseRole(b.role);
+    if (!next) throw new HttpError(400, 'champ_invalide', 'role');
+    const prev = roleId(u.role, u.profile);
+    if (next === prev) return { ok: true };
+    if (u.role === 'admin' && next !== 'admin' && !u.disabled && activeAdmins() <= 1) throw new HttpError(400, 'dernier_admin');
+    const col = toColumns(next);
+    db.prepare('UPDATE users SET role = ?, profile = ? WHERE id = ?').run(col.role, col.profile, u.id);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id); // nouveaux droits appliqués à la prochaine connexion
-    audit({ login: s.user.login, ip: c.ip, category: 'access', action: `Rôle modifié : ${u.login}`, target: u.login, changes: [`Rôle : ${ROLE_LABEL[u.role]} → ${ROLE_LABEL[role]}`, 'Sessions ouvertes fermées'], result: 'success' });
+    audit({ login: s.user.login, ip: c.ip, category: 'access', action: `Rôle modifié : ${u.login}`, target: u.login, changes: [`Rôle : ${ROLES[prev].label} → ${ROLES[next].label}`, 'Sessions ouvertes fermées'], result: 'success' });
     return { ok: true };
   });
 
@@ -176,15 +180,15 @@ export function registerAccessRoutes() {
 
   route('GET', '/api/audit/search', c => {
     const s = requireUser(c);
-    const { rows, total } = auditQuery(c.query, s.user.role === 'admin' ? null : s.user.login, 1000);
+    const { rows, total } = auditQuery(c.query, hasPerm(roleOf(s.user), 'audit.all') ? null : s.user.login, 1000);
     const cats = (db.prepare('SELECT category, COUNT(*) AS n FROM audit GROUP BY category').all() as { category: string; n: number }[]);
-    return { rows, total, categories: cats, logins: s.user.role === 'admin' ? (db.prepare('SELECT DISTINCT login FROM audit ORDER BY login').all() as { login: string }[]).map(r => r.login) : [s.user.login] };
+    return { rows, total, categories: cats, logins: hasPerm(roleOf(s.user), 'audit.all') ? (db.prepare('SELECT DISTINCT login FROM audit ORDER BY login').all() as { login: string }[]).map(r => r.login) : [s.user.login] };
   });
 
   route('GET', '/api/audit/export', c => {
     const s = requireUser(c);
-    const { rows } = auditQuery(new URLSearchParams([...c.query.entries(), ['limit', '100000']]), s.user.role === 'admin' ? null : s.user.login, 100_000);
-    const chain = s.user.role === 'admin' ? verifyAudit() : null;
+    const { rows } = auditQuery(new URLSearchParams([...c.query.entries(), ['limit', '100000']]), hasPerm(roleOf(s.user), 'audit.all') ? null : s.user.login, 100_000);
+    const chain = hasPerm(roleOf(s.user), 'audit.all') ? verifyAudit() : null;
     const head = ['N°', 'Horodatage (UTC)', 'Compte', 'Adresse IP', 'Catégorie', 'Action', 'Cible', 'Détails', 'Commande', 'Résultat', 'Empreinte SHA-256', 'Empreinte précédente'];
     const lines = [head.join(';'), ...rows.map(r => [r.seq, r.ts, r.login, r.ip, r.category, r.action, r.target, (r.changes ?? []).join(' | '), r.command, r.result, r.hash, r.prev].map(csvCell).join(';'))];
     audit({ login: s.user.login, ip: c.ip, category: 'export', action: `Export du journal d'audit (${rows.length} entrée(s))`, changes: [...[...c.query.entries()].filter(([k]) => k !== 'limit').map(([k, v]) => `Filtre ${k} : ${v}`), ...(chain ? [`Intégrité de la chaîne : ${chain.ok ? 'intacte' : `rompue à l'entrée ${chain.brokenAt}`} (${chain.count} entrées)`] : [])], result: 'success' });

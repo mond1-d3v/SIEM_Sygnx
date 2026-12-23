@@ -1,18 +1,19 @@
 // Paramètres › Mon profil : choix de l'avatar, et source des photos de profil (annuaire / fournisseur d'identité).
 import { Check, ImageOff, Plug } from 'lucide-react';
 import { Card, BrandIcon, Help } from './ui';
-import { PresetArt, Portrait, UserAvatar } from './Avatar';
+import { Pic, Portrait, UserAvatar } from './Avatar';
+import { errorText } from '../data/api';
 import { toast } from './toast';
 import { record } from '../activity/journal';
 import { currentUser } from '../data/remote';
 import { TERM_HELP } from '../data/help';
 import {
-  PHOTO_SOURCES, PRESET_IDS, PRESET_NAMES, initialsOf, setMyAvatar, setPhotoSync, useActivePhotoSource, useConnectors, useMyAvatar, usePhotoSync,
+  PHOTO_SOURCES, AVATARS, initialsOf, setMyAvatar, setPhotoSync, useActivePhotoSource, useConnectors, useMyAvatar, usePhotoSync,
   type AvatarChoice,
 } from '../data/identity';
 
 const ME = () => currentUser();
-const same = (a: AvatarChoice, b: AvatarChoice) => a.kind === b.kind && (a.kind !== 'preset' || (b.kind === 'preset' && a.id === b.id));
+const same = (a: AvatarChoice, b: AvatarChoice) => a.kind === b.kind && (a.kind !== 'pic' || (b.kind === 'pic' && a.id === b.id));
 
 function Tile({ a, label, children, disabled, hint, mine, onPick }: { a: AvatarChoice; label: string; children: React.ReactNode; disabled?: boolean; hint?: string; mine: AvatarChoice; onPick: (a: AvatarChoice, label: string) => void }) {
   const on = same(a, mine);
@@ -30,21 +31,22 @@ export function ProfileSettings() {
   const source = useActivePhotoSource();
   const choose = (a: AvatarChoice, label: string) => {
     if (same(a, mine)) return;
-    setMyAvatar(a);
-    record({ category: 'config', action: `Changement d'avatar : ${label}`, target: me.login });
-    toast(`Avatar mis à jour : ${label}`);
+    setMyAvatar(a).then(() => {
+      record({ category: 'config', action: `Changement de photo de profil : ${label}`, target: me.login });
+      toast(`Photo de profil mise à jour : ${label}`);
+    }, e => toast(errorText(e), 'crit'));
   };
   return (
     <>
       <Card className="set-group">
         <div className="gh row" style={{ gap: 14 }}>
           <UserAvatar me login={me.login} name={me.name} size={56} />
-          <div><b style={{ fontSize: 15 }}>{me.name}</b><div>{me.login} · avatar affiché dans la console, le journal d'activité et les rapports</div></div>
+          <div><b style={{ fontSize: 15 }}>{me.name}</b><div>{me.login} · photo visible par les autres comptes, dans la console et le journal d'activité</div></div>
         </div>
         <div style={{ padding: '4px 18px 18px' }}>
-          <div className="faint" style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', margin: '6px 0 10px' }}>Avatars Sygnx</div>
+          <div className="faint" style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', margin: '6px 0 10px' }}>Photos de profil Sygnx</div>
           <div className="avatar-grid">
-            {PRESET_IDS.map(id => <Tile mine={mine} onPick={choose} key={id} a={{ kind: 'preset', id }} label={PRESET_NAMES[id]}><PresetArt id={id} size={56} /></Tile>)}
+            {AVATARS.map(p => <Tile mine={mine} onPick={choose} key={p.id} a={{ kind: 'pic', id: p.id }} label={p.label}><Pic id={p.id} size={56} label={p.label} /></Tile>)}
           </div>
           <div className="faint" style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.06em', margin: '18px 0 10px' }}>Autres options</div>
           <div className="avatar-grid">

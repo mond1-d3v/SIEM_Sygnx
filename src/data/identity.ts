@@ -2,6 +2,9 @@
 import { persisted, useStore } from '../lib/persisted';
 import { isPlainObject, isDemo } from '../security/storage';
 import { connectors as SEED, type Connector } from './mock';
+import { isAvatarId, type AvatarId } from '../../server/roles.ts';
+import { useRemote, patchMe } from './remote';
+import { api } from './api';
 
 /* ------------------------------------------------------------------ Connecteurs (état persistant) */
 type ConnState = Pick<Connector, 'status' | 'detail'>;
@@ -43,14 +46,27 @@ export function useActivePhotoSource() {
   return conns.find(c => c.id === s.connector)?.status === 'connected' ? s : null;
 }
 
-/* ------------------------------------------------------------------ Avatar de l'utilisateur connecté */
-export const PRESET_IDS = ['bouclier', 'radar', 'cle', 'reseau', 'eclair', 'vigie', 'orbite'] as const;
-export type PresetId = typeof PRESET_IDS[number];
-export const PRESET_NAMES: Record<PresetId, string> = { bouclier: 'Bouclier', radar: 'Radar', cle: 'Clé', reseau: 'Réseau', eclair: 'Éclair', vigie: 'Vigie', orbite: 'Orbite' };
+/* ------------------------------------------------------------------ Photo de profil de l'utilisateur connecté */
+// Photos fournies (public/avatars) : enregistrées sur le serveur et vues par tous. Initiales ou photo de l'annuaire :
+// préférence locale. En démo, tout reste dans cet onglet.
+export { AVATARS, type AvatarId } from '../../server/roles.ts';
+export const avatarUrl = (id: string) => `/avatars/${id}.webp`;
 export const initialsOf = (name: string) => name.split(/[\s.\-_]+/).filter(Boolean).map(w => w[0]!.toUpperCase()).join('').slice(0, 2) || '?';
-export type AvatarChoice = { kind: 'initials' } | { kind: 'preset'; id: PresetId } | { kind: 'photo' };
+export type AvatarChoice = { kind: 'initials' } | { kind: 'pic'; id: AvatarId } | { kind: 'photo' };
 const isAvatar = (v: unknown): v is AvatarChoice => isPlainObject(v) && (
-  v.kind === 'initials' || v.kind === 'photo' || (v.kind === 'preset' && (PRESET_IDS as readonly string[]).includes(v.id as string)));
+  v.kind === 'initials' || v.kind === 'photo' || (v.kind === 'pic' && isAvatarId(v.id)));
 const avatar = persisted<AvatarChoice>('vigilo-avatar', isAvatar, () => ({ kind: 'initials' }));
-export const useMyAvatar = () => useStore(avatar);
-export const setMyAvatar = (a: AvatarChoice) => avatar.set(a);
+/** Choix courant : la photo enregistrée sur le serveur l'emporte (espace réel). */
+export function useMyAvatar(): AvatarChoice {
+  const local = useStore(avatar);
+  const { me } = useRemote();
+  if (!isDemo() && isAvatarId(me?.avatar)) return { kind: 'pic', id: me.avatar };
+  return local.kind === 'pic' && !isDemo() ? { kind: 'initials' } : local;
+}
+export async function setMyAvatar(a: AvatarChoice) {
+  if (!isDemo()) {
+    const r = await api<{ avatar: string | null }>('/api/me/avatar', { body: { avatar: a.kind === 'pic' ? a.id : null } });
+    patchMe({ avatar: r.avatar });
+  }
+  avatar.set(a);
+}

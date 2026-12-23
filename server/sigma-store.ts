@@ -145,7 +145,7 @@ export function registerSigmaRoutes() {
     return { rules: rows.map(out), active: engine.size, job };
   });
   route('POST', '/api/sigma/preview', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'security.manage');
     if (!allow(`sigmaprev:${s.user.login}`, 30, 60_000)) throw new HttpError(429, 'trop_de_tentatives');
     const r = compileSigmaText(yamlIn(await readJson(c, 1100 * 1024)));
     if (r.error) throw new HttpError(400, 'yaml_invalide', r.error);
@@ -153,7 +153,7 @@ export function registerSigmaRoutes() {
     return preview(r.results);
   });
   route('POST', '/api/sigma/import', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'security.manage');
     if (!allow(`sigmaimp:${s.user.login}`, 20, 60_000)) throw new HttpError(429, 'trop_de_tentatives');
     const docs = splitDocs(yamlIn(await readJson(c, 1100 * 1024)));
     if (docs.length > 200) throw new HttpError(400, 'trop_de_regles', 'Au plus 200 règles par import');
@@ -162,7 +162,7 @@ export function registerSigmaRoutes() {
     return r;
   });
   route('POST', '/api/sigma/sigmahq', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'security.manage');
     const b = await readJson(c, 1024);
     const minLevel = typeof b.minLevel === 'string' && LEVELS.includes(b.minLevel) ? b.minLevel : 'medium';
     if (job?.running) throw new HttpError(409, 'import_en_cours');
@@ -172,7 +172,7 @@ export function registerSigmaRoutes() {
     return { started: true };
   });
   route('POST', '/api/sigma/bulk', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'security.manage');
     const b = await readJson(c, 1024);
     if (b.action !== 'enable' && b.action !== 'disable' && b.action !== 'delete') throw new HttpError(400, 'champ_invalide', 'action');
     const origin = typeof b.origin === 'string' && b.origin.length <= 60 ? b.origin : null;
@@ -185,7 +185,7 @@ export function registerSigmaRoutes() {
     return { changed: n };
   });
   route('POST', '/api/sigma/:id', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'security.manage');
     const row = db.prepare('SELECT * FROM sigma_rules WHERE id = ?').get(c.params.id) as Row | undefined;
     if (!row) throw new HttpError(404, 'introuvable');
     const b = await readJson(c, 1024);

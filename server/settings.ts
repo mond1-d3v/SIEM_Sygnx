@@ -294,7 +294,7 @@ export function registerSettingsRoutes() {
 
   // Règles intégrées : activer / désactiver, ajuster le niveau.
   route('POST', '/api/rules/builtin/:id', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'security.manage');
     const rule = BUILTIN_RULES.find(r => r.id === c.params.id);
     if (!rule) throw new HttpError(404, 'introuvable');
     const b = await readJson(c, 1024);
@@ -316,7 +316,7 @@ export function registerSettingsRoutes() {
 
   // Règles de l'organisation.
   route('POST', '/api/rules/custom', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'security.manage');
     const r = ruleIn(await readJson(c, 4096));
     if ((db.prepare('SELECT COUNT(*) AS n FROM custom_rules').get() as { n: number }).n >= 200) throw new HttpError(400, 'trop_de_regles');
     const id = 'SX-U' + randomBytes(3).toString('hex').toUpperCase();
@@ -327,7 +327,7 @@ export function registerSettingsRoutes() {
     return ruleOut(db.prepare('SELECT * FROM custom_rules WHERE id = ?').get(id) as unknown as CRow);
   });
   route('POST', '/api/rules/custom/:id', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'security.manage');
     const old = db.prepare('SELECT * FROM custom_rules WHERE id = ?').get(c.params.id) as unknown as CRow | undefined;
     if (!old) throw new HttpError(404, 'introuvable');
     const b = await readJson(c, 4096);
@@ -352,7 +352,7 @@ export function registerSettingsRoutes() {
   });
   // Essai d'une règle sur un message d'exemple et sur les 2 000 derniers événements reçus.
   route('POST', '/api/rules/test', async c => {
-    requireUser(c, 'admin');
+    requireUser(c, 'security.manage');
     const r = ruleIn(await readJson(c, 16 * 1024));
     const rule: CustomRule = { id: 'test', title: r.title, level: r.level, source: r.source ? new RegExp(r.source, 'i') : undefined, msg: r.msg ? new RegExp(r.msg, 'i') : undefined, field: r.field ?? undefined, fieldRe: r.fieldRe ? new RegExp(r.fieldRe, 'i') : undefined };
     const rows = db.prepare('SELECT host, ts, source, msg, fields FROM events ORDER BY id DESC LIMIT 2000').all() as { host: string; ts: number; source: string; msg: string; fields: string }[];

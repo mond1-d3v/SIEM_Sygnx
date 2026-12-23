@@ -5,7 +5,8 @@ import { db, getSetting } from './db.ts';
 import { alertLevel } from './settings.ts';
 import { config } from './config.ts';
 import { HttpError, readJson, route } from './http.ts';
-import { requireUser } from './auth.ts';
+import { requireUser, roleOf, publicUser } from './auth.ts';
+import { ROLES, hasPerm, roleId } from './roles.ts';
 import { audit, listAudit, verifyAudit } from './audit.ts';
 import { findings, machineScores } from './agents.ts';
 import { MITRE_NAMES } from './rules.ts';
@@ -92,7 +93,7 @@ export function registerConsoleRoutes() {
     const orgName = getSetting('org.name') || 'Mon organisation';
     return {
       serverTime: Date.now(), interval: config.agentInterval, publicUrl: config.publicUrl,
-      me: { login: s.user.login, name: s.user.name, role: s.user.role },
+      me: publicUser(s.user),
       org: { name: orgName, short: orgName.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase(), env: 'Production', sites: new Set(ms.map(m => m.site)).size },
       machines: ms, hist: history(ms.map(m => m.id)), findings: findings(), logs, alerts, ...stats(),
       agentStats: { active: ms.filter(m => m.status === 'online').length, degraded: ms.filter(m => m.status === 'warning').length, disconnected: ms.filter(m => m.status === 'offline').length, pending: tokens.n },
@@ -104,9 +105,10 @@ export function registerConsoleRoutes() {
       ad: (() => { const r = db.prepare('SELECT hostname, ad, ad_at FROM agents WHERE revoked = 0 AND ad IS NOT NULL ORDER BY ad_at DESC LIMIT 1').get() as { hostname: string; ad: string; ad_at: number } | undefined;
         return r ? { ...(JSON.parse(r.ad) as object), host: r.hostname, receivedAt: r.ad_at } : null; })(),
       // Dernières connexions (réussies ou non) : toutes pour un administrateur, les siennes pour un utilisateur.
-      logins: (db.prepare(`SELECT ts, login, ip, action, result FROM audit WHERE category = 'auth' AND action NOT LIKE 'Déconnexion%' ${s.user.role === 'admin' ? '' : 'AND login = ?'} ORDER BY seq DESC LIMIT 5`)
-        .all(...(s.user.role === 'admin' ? [] : [s.user.login])) as { ts: string; login: string; ip: string | null; action: string; result: string }[]),
-      users: (db.prepare('SELECT login, name, role, last_login AS lastLogin, disabled FROM users ORDER BY login').all() as { login: string; name: string; role: string; lastLogin: number | null; disabled: number }[]),
+      logins: (db.prepare(`SELECT ts, login, ip, action, result FROM audit WHERE category = 'auth' AND action NOT LIKE 'Déconnexion%' ${hasPerm(roleOf(s.user), 'audit.all') ? '' : 'AND login = ?'} ORDER BY seq DESC LIMIT 5`)
+        .all(...(hasPerm(roleOf(s.user), 'audit.all') ? [] : [s.user.login])) as { ts: string; login: string; ip: string | null; action: string; result: string }[]),
+      users: (db.prepare('SELECT login, name, role, profile, avatar, last_login AS lastLogin, disabled FROM users ORDER BY login').all() as { login: string; name: string; role: string; profile: string | null; avatar: string | null; lastLogin: number | null; disabled: number }[])
+        .map(({ profile, ...u }) => ({ ...u, roleLabel: ROLES[roleId(u.role, profile)].label })),
     };
   });
 
@@ -153,7 +155,7 @@ export function registerConsoleRoutes() {
 
   route('GET', '/api/audit', c => {
     const s = requireUser(c);
-    const login = s.user.role === 'admin' ? c.query.get('login') ?? undefined : s.user.login; // un utilisateur ne voit que ses propres actions
+    const login = hasPerm(roleOf(s.user), 'audit.all') ? c.query.get('login') ?? undefined : s.user.login; // un utilisateur ne voit que ses propres actions
     return listAudit({ login, limit: Number(c.query.get('limit')) || 500, before: Number(c.query.get('before')) || undefined });
   });
 
@@ -204,5 +206,5 @@ export function registerConsoleRoutes() {
     return lookup(id);
   });
 
-  route('GET', '/api/audit/verify', c => { requireUser(c, 'admin'); return verifyAudit(); });
+  route('GET', '/api/audit/verify', c => { requireUser(c, 'audit.all'); return verifyAudit(); });
 }

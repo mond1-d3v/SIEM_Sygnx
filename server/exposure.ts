@@ -164,7 +164,7 @@ export function registerExposureRoutes() {
   });
 
   route('POST', '/api/exposure/domains', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'security.manage');
     const domain = domainParam(str((await readJson(c, 1024)).domain, 'domain', 4, 253));
     const exists = db.prepare('SELECT * FROM expo_domains WHERE domain = ?').get(domain) as Row | undefined;
     if (exists) return proofOut(exists);
@@ -175,7 +175,7 @@ export function registerExposureRoutes() {
   });
 
   route('POST', '/api/exposure/domains/:domain/verify', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'security.manage');
     const domain = domainParam(c.params.domain);
     const b = await readJson(c, 1024);
     if (b.attest !== true) throw new HttpError(400, 'attestation_requise');
@@ -193,7 +193,7 @@ export function registerExposureRoutes() {
   });
 
   route('POST', '/api/exposure/domains/:domain/delete', c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'security.manage');
     const domain = domainParam(c.params.domain);
     db.prepare('DELETE FROM expo_domains WHERE domain = ?').run(domain);
     audit({ login: s.user.login, ip: c.ip, category: 'exposure', action: 'Domaine retiré', target: domain, result: 'success' });
@@ -202,7 +202,7 @@ export function registerExposureRoutes() {
 
   const scanning = new Set<string>();
   route('POST', '/api/exposure/scan', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'security.manage');
     const domain = domainParam(str((await readJson(c, 1024)).domain, 'domain', 4, 253));
     const row = db.prepare('SELECT verified_at FROM expo_domains WHERE domain = ?').get(domain) as { verified_at: number | null } | undefined;
     if (!row?.verified_at) throw new HttpError(403, 'domaine_non_verifie'); // jamais d'analyse sans preuve de propriété

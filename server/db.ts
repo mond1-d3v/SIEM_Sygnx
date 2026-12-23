@@ -110,6 +110,7 @@ export function tx<T>(fn: () => T): T {
 for (const sql of ['ALTER TABLE agents ADD COLUMN ad TEXT', 'ALTER TABLE agents ADD COLUMN ad_at INTEGER',
   'ALTER TABLE users ADD COLUMN email TEXT', 'ALTER TABLE users ADD COLUMN title TEXT', 'ALTER TABLE users ADD COLUMN created_by TEXT',
   'ALTER TABLE users ADD COLUMN disabled_at INTEGER', 'ALTER TABLE users ADD COLUMN disabled_by TEXT',
-  'ALTER TABLE invites ADD COLUMN created_by TEXT', 'ALTER TABLE invites ADD COLUMN created_at INTEGER', 'ALTER TABLE invites ADD COLUMN reset INTEGER NOT NULL DEFAULT 0']) {
+  'ALTER TABLE invites ADD COLUMN created_by TEXT', 'ALTER TABLE invites ADD COLUMN profile TEXT',
+  'ALTER TABLE users ADD COLUMN profile TEXT', 'ALTER TABLE users ADD COLUMN avatar TEXT', 'ALTER TABLE invites ADD COLUMN created_at INTEGER', 'ALTER TABLE invites ADD COLUMN reset INTEGER NOT NULL DEFAULT 0']) {
   try { db.exec(sql); } catch { /* colonne déjà présente */ }
 }

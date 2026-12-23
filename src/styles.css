@@ -1322,3 +1322,29 @@ textarea.input { height: auto; min-height: 60px; padding: 8px 10px; line-height:
   .rd-foot { padding-top: 16px; padding-bottom: 16px; }
   .rd-visa i { height: 30px; }
 }
+
+/* ---------------------------------------------------------------- Rôles et photos de profil */
+.roles-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; padding: 4px 18px 16px; }
+.role-tile { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card-2); }
+.role-tile img { border-radius: 50%; flex: none; }
+.role-tile b { font-size: 13.5px; }
+.role-tile p { margin: 2px 0 6px; font-size: 12.5px; color: var(--text-3); line-height: 1.4; }
+.role-tile .link { font-size: 12.5px; display: inline-flex; align-items: center; gap: 4px; }
+.role-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.role-pick label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; transition: border-color .15s, background .15s; }
+.role-pick label:hover { border-color: var(--border-strong, var(--text-3)); }
+.role-pick label.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.role-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.role-pick label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.role-pick img { border-radius: 50%; flex: none; }
+.role-pick b { display: block; font-size: 13px; }
+.role-pick span { display: block; font-size: 11.5px; color: var(--text-3); line-height: 1.35; margin-top: 2px; }
+@media (max-width: 640px) { .role-pick { grid-template-columns: minmax(0, 1fr); } }
+.avatar-grid .ap-art img { border-radius: 50%; }
+.howto { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; background: var(--card-2); font-size: 13px; }
+.howto summary { cursor: pointer; font-weight: 600; }
+.howto ol { margin: 10px 0 2px; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; line-height: 1.5; }
+.howto .code { margin: 6px 0 2px; }
+.howto-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 6px 0; }
+.howto-kv dt { color: var(--text-3); } .howto-kv dd { margin: 0; word-break: break-all; }
+.set-group .matrix td:first-child, .set-group .matrix th:first-child { min-width: 260px; }

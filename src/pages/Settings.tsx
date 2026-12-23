@@ -1,5 +1,6 @@
 import { currentUser } from '../data/remote';
 import { Delegation } from '../components/Delegation';
+import { ROLES as ROLE_DEFS, ROLE_IDS, effectiveRole } from '../data/access';
 import { PAGE_HELP } from '../data/help';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Search, Lock, RotateCcw, Check, Sun, Moon, Database, Plus, X, Info, Monitor, Clock3, ShieldCheck, Users } from 'lucide-react';
@@ -26,13 +27,12 @@ const SERVER_SECS = ['rules', 'retention', 'scans', 'pentest'] as const;
 const serverSec = (id: string): id is typeof SERVER_SECS[number] => !isDemo() && (SERVER_SECS as readonly string[]).includes(id);
 
 const RET_KINDS = [['security', 'Journaux de sécurité', 'IDS, EDR, authentifications'], ['system', 'Journaux système', 'syslog, services, applications'], ['debug', 'Debug & métriques brutes', 'Données à forte volumétrie'], ['audit', 'Traçabilité de la plateforme', 'Connexions et actions des utilisateurs Sygnx']] as const;
-const ROLES = ['Administrateur', 'Analyste', 'Utilisateur', 'Lecture seule'];
-const PERMS: [string, boolean[]][] = [['Voir les tableaux de bord et les alertes', [true, true, true, true]], ['Threat hunting et export', [true, true, false, false]], ['Créer et lancer des scans', [true, true, false, false]], ['Correctifs en tant qu’utilisateur', [true, true, true, false]], ['Correctifs root (avec MFA)', [true, false, false, false]], ['Lancer un pentest (avec MFA)', [true, false, false, false]], ['Gérer les connecteurs et le catalogue', [true, false, false, false]], ['Voir la traçabilité de tous les comptes', [true, false, false, false]]];
+const ROLES = ROLE_IDS.map(id => ROLE_DEFS[id].label);
 
 function defaults(): Record<string, V> {
   const d: Record<string, V> = Object.fromEntries(FIELDS.map(f => [f.k, f.def]));
   RET_KINDS.forEach(([k], i) => { d['ret.' + k] = ['1y', '90d', '7d', '3y'][i]; });
-  users.forEach(u => { d['role.' + u.login] = u.role === 'admin' ? 'Administrateur' : u.role === 'sudoer' ? 'Analyste' : 'Utilisateur'; });
+  users.forEach(u => { d['role.' + u.login] = ROLE_DEFS[u.role === 'admin' ? 'admin' : u.role === 'sudoer' ? 'security' : 'operator'].label; });
   return d;
 }
 /** Réglages enregistrés : on ne garde que les clés connues, du même type que leur valeur par défaut, et les nombres dans leurs bornes. */
@@ -54,24 +54,28 @@ const secOf = (k: string) => FIELDS.find(f => f.k === k)?.sec ?? (k.startsWith('
 
 /* ------------------------------------------------------------------ Page */
 export default function SettingsPage() {
+  // Rôles délégués : seul l'onglet « Mon profil » (photo de profil) ; le reste est réservé aux administrateurs.
+  const admin = effectiveRole() === 'admin';
+  const SECS = useMemo(() => (admin ? SECTIONS : SECTIONS.map(g => ({ ...g, items: g.items.filter(i => i.id === 'profile') })).filter(g => g.items.length)), [admin]);
+  const ALLS = useMemo(() => SECS.flatMap(g => g.items), [SECS]);
   // L'onglet demandé est lu sans être effacé ici (React peut appeler cet initialiseur deux fois) : il l'est dans l'effet ci-dessous.
-  const [tab, setTab] = useState(() => { const t = readRaw('vigilo-settings-tab', 'session'); return t && ALL.some(s => s.id === t) ? t : 'general'; });
+  const [tab, setTab] = useState(() => { const t = readRaw('vigilo-settings-tab', 'session'); return t && ALLS.some(s => s.id === t) ? t : ALLS[0]?.id === 'profile' && !admin ? 'profile' : 'general'; });
   useEffect(() => { remove('vigilo-settings-tab', 'session'); }, []);
   useEffect(() => {
     // Ouverture d'un onglet précis depuis le menu du compte alors que la page est déjà affichée.
-    const go = (e: Event) => { const t = (e as CustomEvent<string>).detail; if (ALL.some(s => s.id === t)) { remove('vigilo-settings-tab', 'session'); setTab(t); } };
+    const go = (e: Event) => { const t = (e as CustomEvent<string>).detail; if (ALLS.some(s => s.id === t)) { remove('vigilo-settings-tab', 'session'); setTab(t); } };
     window.addEventListener('sygnx:settings-tab', go);
     return () => window.removeEventListener('sygnx:settings-tab', go);
-  }, []);
+  }, [ALLS]);
   const [saved, setSaved] = useState<Record<string, V>>(loadSettings);
   const [vals, setVals] = useState<Record<string, V>>(saved);
   const [q, setQ] = useState('');
   const dirty = useMemo(() => Object.keys(vals).filter(k => !same(vals[k], saved[k])), [vals, saved]);
   const dirtySecs = new Set(dirty.map(secOf));
   const set = (k: string, v: V) => setVals(x => ({ ...x, [k]: v }));
-  const sec = ALL.find(s => s.id === tab)!;
+  const sec = ALLS.find(s => s.id === tab) ?? ALLS[0];
   const ql = q.trim().toLowerCase();
-  const hits = ql ? FIELDS.filter(f => !serverSec(f.sec) && `${f.label} ${f.desc ?? ''}`.toLowerCase().includes(ql)) : [];
+  const hits = ql && admin ? FIELDS.filter(f => !serverSec(f.sec) && `${f.label} ${f.desc ?? ''}`.toLowerCase().includes(ql)) : [];
 
   const save = () => {
     const label = (k: string) => FIELDS.find(f => f.k === k)?.label ?? k;
@@ -88,7 +92,7 @@ export default function SettingsPage() {
       </div>
       <div className="set-layout">
         <nav className="set-nav">
-          {SECTIONS.map(g => (
+          {SECS.map(g => (
             <div key={g.grp} style={{ display: 'contents' }}>
               <div className="grp">{g.grp}</div>
               {g.items.map(s => (
@@ -219,7 +223,7 @@ function UsersRoles({ vals, set, saved }: { vals: Record<string, V>; set: (k: st
           <thead><tr><th>Utilisateur</th><th>Rôle</th><th>MFA</th><th>Dernière connexion</th></tr></thead>
           <tbody>{users.map(u => (
             <tr key={u.login} style={vals['role.' + u.login] !== saved['role.' + u.login] ? { boxShadow: 'inset 3px 0 0 var(--warn)' } : undefined}>
-              <td><div className="row"><UserAvatar login={u.login} name={u.name} size={30} me={u.login === currentUser().login} /><div><b>{u.name}</b><div className="faint mono" style={{ fontSize: 11 }}>{u.login}</div></div></div></td>
+              <td><div className="row"><UserAvatar login={u.login} name={u.name} size={30} avatar={u.avatar} me={u.login === currentUser().login} /><div><b>{u.name}</b><div className="faint mono" style={{ fontSize: 11 }}>{u.login}</div></div></div></td>
               <td><select className="select" style={{ width: 170, height: 32 }} value={String(vals['role.' + u.login])} onChange={e => set('role.' + u.login, e.target.value)}>{ROLES.map(r => <option key={r}>{r}</option>)}</select></td>
               <td>{u.mfa ? <span className="badge good"><ShieldCheck size={12} />Activé</span> : <span className="badge crit">Non configuré</span>}</td>
               <td className="mono faint">{u.last}</td>
@@ -228,13 +232,6 @@ function UsersRoles({ vals, set, saved }: { vals: Record<string, V>; set: (k: st
       </Card>
       <Delegation />
       <PhotoSyncCard />
-      <Card className="set-group">
-        <div className="gh"><b>Matrice des droits</b><div>Un utilisateur ne voit que sa propre traçabilité ; un administrateur voit celle de tous les comptes</div></div>
-        <div className="table-wrap"><table className="matrix">
-          <thead><tr><th>Permission</th>{ROLES.map(r => <th key={r}>{r}</th>)}</tr></thead>
-          <tbody>{PERMS.map(([p, a]) => <tr key={p}><td>{p}</td>{a.map((x, i) => <td key={i}>{x ? <Check size={16} color="var(--good)" strokeWidth={2.6} /> : <span className="faint">—</span>}</td>)}</tr>)}</tbody>
-        </table></div>
-      </Card>
     </>
   );
 }
@@ -245,10 +242,11 @@ function UsersReal() {
     <Card className="set-group">
       <div className="gh"><b>Comptes et rôles</b><div>La gestion des comptes (invitation, rôle, désactivation, réinitialisation, sessions, revue des accès) se fait dans Accès &amp; traçabilité, où chaque action est tracée.</div></div>
       <div className="set-row" style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }}>
-        <div><div className="lb">Deux rôles</div><div className="ds">Administrateur : gestion complète (comptes, sources, canaux, réglages). Utilisateur : consultation et actions courantes ; ne voit que sa propre traçabilité. Double authentification obligatoire pour tous (TOTP Sygnx, ou MFA de l'annuaire pour les comptes SSO, qui activent un TOTP Sygnx pour les actions sensibles).</div></div>
+        <div><div className="lb">Six rôles, vérifiés par le serveur</div><div className="ds">Le rôle se choisit à l'invitation et se change dans Accès &amp; traçabilité ; la matrice ci-dessous détaille ce que chacun permet. Double authentification obligatoire pour tous (TOTP Sygnx, ou MFA de l'annuaire pour les comptes SSO, qui activent un TOTP Sygnx pour les actions sensibles).</div></div>
         <div className="ctl"><button className="btn primary" onClick={() => { location.hash = 'audit'; }}><Users size={14} />Gérer les comptes</button></div>
       </div>
     </Card>
+    <Delegation />
     {currentUser()?.role === 'admin' && <SsoSettings />}
     </>
   );

@@ -312,7 +312,7 @@ export function registerWebScanRoutes() {
 
   const running = new Set<string>();
   route('POST', '/api/pentest/web', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'security.manage');
     const b = await readJson(c, 4096);
     if (b.attest !== true) throw new HttpError(400, 'attestation_requise');
     const win = pentestWindowProblem(); if (win) throw new HttpError(403, 'hors_creneau', win);

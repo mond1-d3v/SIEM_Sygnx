@@ -352,7 +352,7 @@ export function registerIngestRoutes() {
   route('POST', '/api/ingest/elastic/:index/_bulk', bulk);
 
   route('GET', '/api/ingest', c => {
-    requireUser(c, 'admin');
+    requireUser(c, 'agents.manage');
     flush();
     const cfg = readCfg();
     return {
@@ -378,7 +378,7 @@ export function registerIngestRoutes() {
   });
 
   route('POST', '/api/ingest/sources', async c => {
-    const s2 = requireUser(c, 'admin');
+    const s2 = requireUser(c, 'agents.manage');
     const b = await readJson(c, 4096);
     const kind = b.kind === 'beats' ? 'beats' : b.kind === 'syslog' ? 'syslog' : null;
     if (!kind) throw new HttpError(400, 'champ_invalide', 'kind');
@@ -399,7 +399,7 @@ export function registerIngestRoutes() {
   });
 
   route('POST', '/api/ingest/sources/:id/toggle', c => {
-    const s2 = requireUser(c, 'admin');
+    const s2 = requireUser(c, 'agents.manage');
     const r = db.prepare('SELECT * FROM log_sources WHERE id = ?').get(c.params.id) as unknown as Src | undefined;
     if (!r) throw new HttpError(404, 'introuvable');
     db.prepare('UPDATE log_sources SET enabled = ? WHERE id = ?').run(r.enabled ? 0 : 1, r.id);
@@ -409,7 +409,7 @@ export function registerIngestRoutes() {
   });
 
   route('POST', '/api/ingest/sources/:id/delete', c => {
-    const s2 = requireUser(c, 'admin');
+    const s2 = requireUser(c, 'agents.manage');
     const r = db.prepare('SELECT * FROM log_sources WHERE id = ?').get(c.params.id) as unknown as Src | undefined;
     if (!r) throw new HttpError(404, 'introuvable');
     db.prepare('DELETE FROM log_sources WHERE id = ?').run(r.id);

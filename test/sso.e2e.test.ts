@@ -148,7 +148,8 @@ test('SSO OpenID Connect : flux complet avec PKCE, liaison au navigateur, rejeu 
     const sess = done.headers.getSetCookie().find(x => x.startsWith('sygnx_sid='))!.split(';')[0];
     assert.match(done.headers.getSetCookie().join('\n'), /SameSite=Strict/);
     const st = await fetch(`${base}/api/auth/state`, { headers: { cookie: sess } }).then(r => r.json()) as { user: { login: string; role: string; totp: boolean } };
-    assert.deepEqual(st.user, { login: 'jeanne@e2e.fr', name: 'Jeanne SSO', role: 'user', totp: false });
+    // Compte créé à la première connexion SSO : rôle « Opérateur » (aucun droit d'administration), sans photo.
+    assert.deepEqual(st.user, { login: 'jeanne@e2e.fr', name: 'Jeanne SSO', role: 'user', roleId: 'operator', roleLabel: 'Opérateur', perms: ['incidents.write'], avatar: null, totp: false });
     // Rejeu du même retour : refusé.
     assert.equal((await fetch(ok.cb, { redirect: 'manual', headers: { cookie: ok.bind } })).headers.get('location'), '/#sso-err=sso_expire');
     // Le compte SSO ne peut pas se connecter par mot de passe.

@@ -140,7 +140,7 @@ export function registerTrivyRoutes() {
   });
 
   route('POST', '/api/trivy/image', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'security.manage');
     const image = str((await readJson(c, 2048)).image, 'image', 1, 255);
     if (!IMAGE_RE.test(image) || image.includes('..') || image.includes('//')) throw new HttpError(400, 'image_invalide');
     if (!trivy()) throw new HttpError(503, 'trivy_absent');

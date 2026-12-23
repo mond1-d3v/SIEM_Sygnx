@@ -7,8 +7,9 @@ import { allow, under, seal, unseal, DUMMY_HASH, hashPassword, newTotpSecret, ot
 import { audit } from './audit.ts';
 import { apiKeySession } from './apikeys.ts';
 import { randomInt } from 'node:crypto';
+import { ROLES, isAvatarId, hasPerm, parseRole, roleId, toColumns, type Perm, type RoleId } from './roles.ts';
 
-export interface User { id: number; login: string; name: string; role: 'admin' | 'user' }
+export interface User { id: number; login: string; name: string; role: 'admin' | 'user'; /** Rôle délégué d'un compte « user » (voir roles.ts). */ profile?: string | null }
 export interface Session { user: User; csrf: string; sid: string; /** Session ouverte par une clé API (pas de cookie, donc pas de CSRF). */ api?: boolean }
 
 const LOGIN_RE = /^[A-Za-z0-9._@-]{2,64}$/;
@@ -19,9 +20,9 @@ export function sessionOf(c: Ctx): Session | null {
   const raw = parseCookies(c.req)[cookieName(c.https)];
   if (!raw || raw.length > 100) return null;
   const sid = sha256(raw);
-  const row = db.prepare(`SELECT s.csrf, s.created_at, s.last_seen, u.id, u.login, u.name, u.role, u.disabled
+  const row = db.prepare(`SELECT s.csrf, s.created_at, s.last_seen, u.id, u.login, u.name, u.role, u.profile, u.disabled
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?`).get(sid) as
-    { csrf: string; created_at: number; last_seen: number; id: number; login: string; name: string; role: 'admin' | 'user'; disabled: number } | undefined;
+    { csrf: string; created_at: number; last_seen: number; id: number; login: string; name: string; role: 'admin' | 'user'; profile: string | null; disabled: number } | undefined;
   if (!row) return null;
   const now = Date.now();
   if (row.disabled || now - row.last_seen > config.idleMinutes * 60_000 || now - row.created_at > config.maxSessionHours * 3_600_000) {
@@ -29,7 +30,7 @@ export function sessionOf(c: Ctx): Session | null {
     return null;
   }
   if (now - row.last_seen > 15_000) db.prepare('UPDATE sessions SET last_seen = ? WHERE id = ?').run(now, sid);
-  return { sid, csrf: row.csrf, user: { id: row.id, login: row.login, name: row.name, role: row.role } };
+  return { sid, csrf: row.csrf, user: { id: row.id, login: row.login, name: row.name, role: row.role, profile: row.profile } };
 }
 
 export function openSession(c: Ctx, user: User): Session {
@@ -45,20 +46,27 @@ export function openSession(c: Ctx, user: User): Session {
   return { sid, csrf, user };
 }
 
-/** Exige une session valide ; pour les requêtes qui modifient, exige aussi le jeton anti-CSRF. */
-export function requireUser(c: Ctx, role?: 'admin'): Session {
-  // Sans cookie de session, une clé API (en-tête Authorization) peut ouvrir une session restreinte.
+/** Rôle effectif du compte d'une session (voir roles.ts). */
+export const roleOf = (u: User): RoleId => roleId(u.role, u.profile);
+
+/**
+ * Exige une session valide ; pour les requêtes qui modifient, exige aussi le jeton anti-CSRF.
+ * `need` : 'admin' (administrateurs seulement) ou un droit délégable que le rôle du compte doit détenir.
+ */
+export function requireUser(c: Ctx, need?: 'admin' | Perm): Session {
+  // Sans cookie de session, une clé API (en-tête Authorization) peut ouvrir une session restreinte : sa portée
+  // (lecture, incidents) est contrôlée par apikeys.ts ; elle n'obtient aucun autre droit.
   const s = sessionOf(c) ?? apiKeySession(c);
   if (!s) throw new HttpError(401, 'non_authentifie');
   if (s.api) {
-    if (role === 'admin') throw new HttpError(403, 'droits_insuffisants');
+    if (need && need !== 'incidents.write') throw new HttpError(403, 'droits_insuffisants');
     return s;
   }
   if (c.method !== 'GET' && c.method !== 'HEAD') {
     const h = c.req.headers['x-csrf-token'];
     if (typeof h !== 'string' || !safeEqual(h, s.csrf)) throw new HttpError(403, 'csrf');
   }
-  if (role === 'admin' && s.user.role !== 'admin') throw new HttpError(403, 'droits_insuffisants');
+  if (need === 'admin' ? s.user.role !== 'admin' : need && !hasPerm(roleOf(s.user), need)) throw new HttpError(403, 'droits_insuffisants');
   return s;
 }
 
@@ -83,12 +91,12 @@ export function confirmOtp(c: Ctx, s: Session, otp: unknown, action: string) {
 
 // ---------------------------------------------------------------- Codes d'activation (premier administrateur, invitations)
 // Les codes sont conservés en base sous forme d'empreinte SHA-256 : une copie de la base ne permet pas de les utiliser.
-interface Invite { login: string | null; name: string | null; role: 'admin' | 'user'; expires: number; secret: string | null; reset?: number; by?: string | null }
+interface Invite { login: string | null; name: string | null; role: 'admin' | 'user'; profile?: string | null; expires: number; secret: string | null; reset?: number; by?: string | null }
 const invites = {
   set(hash: string, i: Omit<Invite, 'secret'> & { secret?: string | null; by?: string }) {
-    db.prepare('INSERT OR REPLACE INTO invites (hash, login, name, role, expires, secret, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(hash, i.login, i.name, i.role, i.expires, i.secret ?? null, i.by ?? null, Date.now());
+    db.prepare('INSERT OR REPLACE INTO invites (hash, login, name, role, profile, expires, secret, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(hash, i.login, i.name, i.role, i.profile ?? null, i.expires, i.secret ?? null, i.by ?? null, Date.now());
   },
-  get: (hash: string) => db.prepare('SELECT login, name, role, expires, secret, reset, created_by AS by FROM invites WHERE hash = ?').get(hash) as Invite | undefined,
+  get: (hash: string) => db.prepare('SELECT login, name, role, profile, expires, secret, reset, created_by AS by FROM invites WHERE hash = ?').get(hash) as Invite | undefined,
   setSecret: (hash: string, secret: string) => { db.prepare('UPDATE invites SET secret = ? WHERE hash = ?').run(secret, hash); },
   delete: (hash: string) => { db.prepare('DELETE FROM invites WHERE hash = ?').run(hash); },
   purge: (now: number) => { db.prepare('DELETE FROM invites WHERE expires < ?').run(now); },
@@ -145,7 +153,9 @@ const enrolments = new Map<number, { secret: string; expires: number }>();
 const ssoLabel = (): { label: string } | null => {
   try { const c = JSON.parse(getSetting('sso.oidc') ?? 'null') as { issuer?: string; clientId?: string; label?: string } | null; return c?.issuer && c.clientId ? { label: String(c.label ?? 'SSO') } : null; } catch { return null; }
 };
-const publicUser = (u: User) => ({ login: u.login, name: u.name, role: u.role });
+const avatarOf = (id: number) => (db.prepare('SELECT avatar FROM users WHERE id = ?').get(id) as { avatar: string | null } | undefined)?.avatar ?? null;
+/** Compte tel que la console le voit : rôle effectif, libellé, droits et photo de profil. */
+export const publicUser = (u: User) => { const r = roleOf(u); return { login: u.login, name: u.name, role: u.role, roleId: r, roleLabel: ROLES[r].label, perms: ROLES[r].perms, avatar: avatarOf(u.id) }; };
 
 export function registerAuthRoutes() {
   route('GET', '/api/auth/state', c => {
@@ -266,36 +276,49 @@ export function registerAuthRoutes() {
     if (step === null) throw new HttpError(400, 'code_totp_invalide');
     if (inv.reset) {
       // Réinitialisation demandée par un administrateur : nouveau mot de passe et nouveau secret TOTP pour un compte existant.
-      const ex = db.prepare('SELECT id, name, role FROM users WHERE login = ?').get(login) as { id: number; name: string; role: 'admin' | 'user' } | undefined;
+      const ex = db.prepare('SELECT id, name, role, profile FROM users WHERE login = ?').get(login) as { id: number; name: string; role: 'admin' | 'user'; profile: string | null } | undefined;
       if (!ex) throw new HttpError(400, 'code_invalide');
       db.prepare('UPDATE users SET pass = ?, totp = ?, totp_last = ?, disabled = 0, disabled_at = NULL, disabled_by = NULL WHERE id = ?').run(hashPassword(pwd), seal(inv.secret), step, ex.id);
       db.prepare('DELETE FROM sessions WHERE user_id = ?').run(ex.id);
       invites.delete(k);
       fails.delete(login.toLowerCase());
       audit({ login, ip: c.ip, category: 'auth', action: 'Identifiants réinitialisés (mot de passe + TOTP)', result: 'success' });
-      const ru: User = { id: ex.id, login, name: ex.name, role: ex.role };
+      const ru: User = { id: ex.id, login, name: ex.name, role: ex.role, profile: ex.profile };
       const rs = openSession(c, ru);
       return { user: publicUser(ru), csrf: rs.csrf };
     }
     const id = tx(() => {
       if (db.prepare('SELECT 1 FROM users WHERE login = ?').get(login)) throw new HttpError(409, 'identifiant_pris');
-      const r = db.prepare('INSERT INTO users (login, name, role, pass, totp, totp_last, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(login, name, inv.role, hashPassword(pwd), seal(inv.secret!), step, Date.now(), inv.by ?? null);
+      const r = db.prepare('INSERT INTO users (login, name, role, profile, pass, totp, totp_last, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(login, name, inv.role, inv.role === 'admin' ? null : inv.profile ?? null, hashPassword(pwd), seal(inv.secret!), step, Date.now(), inv.by ?? null);
       return Number(r.lastInsertRowid);
     });
     invites.delete(k);
     if (bootstrapCode && k === sha256(bootstrapCode)) { bootstrapCode = null; bootstrap.password = ''; db.prepare("DELETE FROM settings WHERE k IN ('bootstrap.password', 'bootstrap.invite')").run(); }
     if (inv.role === 'admin' && !getSetting('org.name') && typeof b.org === 'string' && b.org.trim()) setSetting('org.name', b.org.trim().slice(0, 80));
     audit({ login, ip: c.ip, category: 'auth', action: inv.login ? 'Activation du compte (invitation)' : 'Création du premier compte administrateur', result: 'success' });
-    const u: User = { id, login, name, role: inv.role };
+    const u: User = { id, login, name, role: inv.role, profile: inv.role === 'admin' ? null : inv.profile ?? null };
     const s = openSession(c, u);
     return { user: publicUser(u), csrf: s.csrf };
+  });
+
+  // ------------------------------------------------------------ Photo de profil (chacun la sienne, parmi les photos fournies)
+  route('POST', '/api/me/avatar', async c => {
+    const s = requireUser(c);
+    if (s.api) throw new HttpError(403, 'droits_insuffisants');
+    const b = await readJson(c, 512);
+    const avatar = b.avatar === null ? null : isAvatarId(b.avatar) ? b.avatar : undefined;
+    if (avatar === undefined) throw new HttpError(400, 'champ_invalide', 'avatar');
+    db.prepare('UPDATE users SET avatar = ? WHERE id = ?').run(avatar, s.user.id);
+    audit({ login: s.user.login, ip: c.ip, category: 'access', action: avatar ? `Photo de profil choisie : ${avatar}` : 'Photo de profil retirée', target: s.user.login, result: 'success' });
+    return { avatar };
   });
 
   // ------------------------------------------------------------ Comptes (administrateurs)
   route('GET', '/api/users', c => {
     requireUser(c);
-    return db.prepare('SELECT login, name, role, last_login AS lastLogin, disabled FROM users ORDER BY login').all();
+    return (db.prepare('SELECT login, name, role, profile, avatar, last_login AS lastLogin, disabled FROM users ORDER BY login').all() as { role: string; profile: string | null }[])
+      .map(({ profile, ...u }) => { const r = roleId(u.role, profile); return { ...u, roleId: r, roleLabel: ROLES[r].label }; });
   });
 
   route('POST', '/api/users', async c => {
@@ -305,11 +328,12 @@ export function registerAuthRoutes() {
     if (!LOGIN_RE.test(login)) throw new HttpError(400, 'champ_invalide', 'login');
     if (db.prepare('SELECT 1 FROM users WHERE login = ?').get(login)) throw new HttpError(409, 'identifiant_pris');
     const name = str(b.name, 'name', 2, 80);
-    const role = b.role === 'admin' ? 'admin' : 'user';
+    const rid = parseRole(b.role) ?? 'operator';
+    const { role, profile } = toColumns(rid);
     const code = token(9).replace(/[-_]/g, 'x').slice(0, 12).toUpperCase();
     if (db.prepare('SELECT 1 FROM invites WHERE login = ? AND expires > ?').get(login, Date.now())) throw new HttpError(409, 'invitation_en_cours');
-    invites.set(sha256(code), { login, name, role, expires: Date.now() + 72 * 3_600_000, by: s.user.login });
-    audit({ login: s.user.login, ip: c.ip, category: 'access', action: `Invitation créée pour ${login} (${role})`, target: login, result: 'success' });
+    invites.set(sha256(code), { login, name, role, profile, expires: Date.now() + 72 * 3_600_000, by: s.user.login });
+    audit({ login: s.user.login, ip: c.ip, category: 'access', action: `Invitation créée pour ${login} (${ROLES[rid].label})`, target: login, result: 'success' });
     return { code: `${code.slice(0, 4)}-${code.slice(4, 8)}-${code.slice(8)}`, expiresInHours: 72 };
   });
 

@@ -3,6 +3,8 @@
 // Conçu pour répondre aux exigences ISO/IEC 27001:2022 A.5.15 à A.5.18 (contrôle d'accès, identités, droits)
 // et A.8.15 / A.8.16 (journalisation, surveillance).
 import { UserAvatar } from '../components/Avatar';
+import { ROLES, ROLE_IDS, type RoleId } from '../data/access';
+import { ROLE_AVATAR } from '../../server/roles.ts';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   LogIn, XCircle, Info, ShieldCheck, Eye, Download, Search, ChevronDown, ChevronRight, Fingerprint, ShieldAlert, Terminal, Monitor, MapPin,
@@ -18,8 +20,8 @@ import { currentUser, ago } from '../data/remote';
 import { PAGE_HELP } from '../data/help';
 
 // ---------------------------------------------------------------- Types
-interface Account { login: string; name: string; role: 'admin' | 'user'; roleLabel: string; email: string | null; title: string | null; createdAt: number | null; createdBy: string | null; lastLogin: number | null; lastIp: string | null; disabled: boolean; disabledAt: number | null; disabledBy: string | null; mfa: boolean; sessions: number; lastSeen: number | null; failed30d: number; inactiveDays: number | null }
-interface Invite { id: string; login: string; name: string; role: string; expires: number; createdBy: string | null; createdAt: number | null; reset: boolean }
+interface Account { login: string; name: string; role: 'admin' | 'user'; roleId?: RoleId; avatar?: string | null; roleLabel: string; email: string | null; title: string | null; createdAt: number | null; createdBy: string | null; lastLogin: number | null; lastIp: string | null; disabled: boolean; disabledAt: number | null; disabledBy: string | null; mfa: boolean; sessions: number; lastSeen: number | null; failed30d: number; inactiveDays: number | null }
+interface Invite { id: string; login: string; name: string; role: string; roleLabel?: string; expires: number; createdBy: string | null; createdAt: number | null; reset: boolean }
 interface Sess { id: string; login: string; createdAt: number; lastSeen: number; ip: string | null; client: string | null }
 interface Review { at: number; by: string; count: number; note: string; dueAt: number }
 interface AccessData { users: Account[]; invites: Invite[]; sessions: Sess[]; review: Review | null; reviewDays: number }
@@ -31,9 +33,10 @@ const client = (ua: string | null | undefined) => { if (!ua) return '—'; const
 
 // ---------------------------------------------------------------- Démo (données fictives, aucun appel serveur)
 const NOW = Date.now();
+const DEMO_ROLES: RoleId[] = ['admin', 'infra', 'security', 'operator', 'auditor'];
 const DEMO_ACCESS: AccessData = {
   users: demoUsers.map((u, i): Account => ({
-    login: u.login, name: u.name, role: u.role === 'admin' ? 'admin' : 'user', roleLabel: u.role === 'admin' ? 'Administrateur' : 'Utilisateur',
+    login: u.login, name: u.name, role: u.role === 'admin' ? 'admin' : 'user', roleId: DEMO_ROLES[i] ?? 'operator', roleLabel: ROLES[DEMO_ROLES[i] ?? 'operator'].label, avatar: u.avatar ?? null,
     email: `${u.login}@groupe-horizon.example`, title: ['RSSI', 'Administratrice systèmes', 'Analyste SOC', 'Technicien réseau', 'Chargée de conformité'][i] ?? null,
     createdAt: NOW - (400 - i * 40) * DAY, createdBy: i ? 't.lefevre' : 'installation', lastLogin: i === 4 ? NOW - 104 * DAY : NOW - (i + 1) * 3_600_000, lastIp: `10.8.0.${14 + i}`,
     disabled: false, disabledAt: null, disabledBy: null, mfa: true, sessions: i < 2 ? 1 : 0, lastSeen: NOW - (i + 1) * 600_000, failed30d: i === 2 ? 3 : 0, inactiveDays: i === 4 ? 104 : 0,
@@ -133,7 +136,7 @@ function Accounts({ me, onJournal }: { me: string; onJournal: (login: string) =>
           <thead><tr><th>Utilisateur</th><th>Rôle</th><th>État</th><th>MFA</th><th>Dernière connexion</th><th>Sessions</th><th>Échecs 30 j</th><th>Créé</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
           <tbody>{shown.map(u => { const self = u.login === me; const idle = inactive.includes(u); return (
             <tr key={u.login} style={u.disabled ? { opacity: .62 } : undefined}>
-              <td><div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}><UserAvatar login={u.login} name={u.name} size={32} me={self} />
+              <td><div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}><UserAvatar login={u.login} name={u.name} size={32} me={self} avatar={u.avatar} />
                 <div style={{ minWidth: 0 }}><b>{u.name}</b>{self && <span className="faint"> · vous</span>}<div className="faint mono" style={{ fontSize: 11.5 }}>{u.login}{u.email ? ` · ${u.email}` : ''}</div>{u.title && <div className="faint" style={{ fontSize: 11.5 }}>{u.title}</div>}</div></div></td>
               <td><span className={`badge ${u.role === 'admin' ? 'crit' : ''}`}>{u.roleLabel}</span></td>
               <td>{u.disabled ? <span className="badge" title={u.disabledBy ? `par ${u.disabledBy}` : undefined}><Ban size={11} />désactivé{u.disabledAt ? ` le ${new Date(u.disabledAt).toLocaleDateString('fr-FR')}` : ''}</span> : idle ? <span className="badge warn"><Clock size={11} />inactif{u.inactiveDays ? ` ${u.inactiveDays} j` : ''}</span> : <span className="badge good">actif</span>}</td>
@@ -166,7 +169,7 @@ function Accounts({ me, onJournal }: { me: string; onJournal: (login: string) =>
       </Card>
       <Card className="c-5 flush" title={`Invitations en attente · ${d.invites.length}`} icon={<UserPlus size={18} className="faint" />} style={{ padding: 0 }}>
         <div className="table-wrap"><table className="table"><thead><tr><th>Compte</th><th>Type</th><th>Expire</th><th /></tr></thead>
-          <tbody>{d.invites.map(i => <tr key={i.id}><td><b>{i.login}</b><div className="faint" style={{ fontSize: 11.5 }}>{i.name} · {i.role === 'admin' ? 'administrateur' : 'utilisateur'}{i.createdBy ? ` · par ${i.createdBy}` : ''}</div></td>
+          <tbody>{d.invites.map(i => <tr key={i.id}><td><b>{i.login}</b><div className="faint" style={{ fontSize: 11.5 }}>{i.name} · {(i.roleLabel ?? (i.role === 'admin' ? 'Administrateur' : 'Utilisateur')).toLowerCase()}{i.createdBy ? ` · par ${i.createdBy}` : ''}</div></td>
             <td>{i.reset ? <span className="badge warn">réinitialisation</span> : <span className="badge">nouveau compte</span>}</td><td className="faint" style={{ whiteSpace: 'nowrap' }}>{fmtDate(i.expires)}</td>
             <td style={{ textAlign: 'right' }}><button className="btn sm" onClick={() => post(`/api/invites/${i.id}/revoke`, {}, 'Invitation révoquée · action tracée')}><XCircle size={13} />Révoquer</button></td></tr>)}
             {!d.invites.length && <tr><td colSpan={4} className="empty">Aucune invitation en attente.</td></tr>}</tbody></table></div>
@@ -179,12 +182,7 @@ function Accounts({ me, onJournal }: { me: string; onJournal: (login: string) =>
         <p className="faint" style={{ fontSize: 12.5, marginBottom: 0 }}>Sur la page de connexion, la personne choisit « J'ai un code d'activation », saisit {act.login} et ce code, puis définit {act.reset ? 'un nouveau' : 'son'} mot de passe et {act.reset ? 'une nouvelle' : 'sa'} double authentification (TOTP).</p>
       </Modal>}
       {act?.kind === 'edit' && <EditModal u={act.u} onClose={() => setAct(null)} onSave={b => post(`/api/users/${act.u.login}/profile`, b, 'Fiche enregistrée · modification tracée')} />}
-      {act?.kind === 'role' && <Modal title={`Rôle de ${act.u.name}`} icon={<UserCheck size={18} />} onClose={() => setAct(null)}
-        footer={<><button className="btn" onClick={() => setAct(null)}>Annuler</button><button className="btn primary" onClick={() => post(`/api/users/${act.u.login}/role`, { role: act.u.role === 'admin' ? 'user' : 'admin' }, 'Rôle modifié · sessions du compte fermées · action tracée')}>{act.u.role === 'admin' ? 'Passer en utilisateur' : 'Passer en administrateur'}</button></>}>
-        <p style={{ marginTop: 0 }}>Rôle actuel : <b>{act.u.roleLabel}</b>.</p>
-        <ul style={{ fontSize: 13.5, lineHeight: 1.7 }}><li><b>Administrateur</b> : gestion des comptes, sources de journaux, canaux d'alerte, réglages, journal de tous les comptes.</li><li><b>Utilisateur</b> : consultation et actions courantes ; ne voit que sa propre traçabilité.</li></ul>
-        <p className="faint" style={{ fontSize: 12.5, marginBottom: 0 }}>Les sessions ouvertes du compte sont fermées pour que le nouveau rôle s'applique immédiatement. Au moins un administrateur actif est toujours conservé.</p>
-      </Modal>}
+      {act?.kind === 'role' && <RoleModal u={act.u} onClose={() => setAct(null)} onSave={role => post(`/api/users/${act.u.login}/role`, { role }, 'Rôle modifié · sessions du compte fermées · action tracée')} />}
       {act?.kind === 'disable' && <Modal title={`Désactiver ${act.u.name} ?`} icon={<Ban size={18} />} critical onClose={() => setAct(null)}
         footer={<><button className="btn" onClick={() => setAct(null)}>Annuler</button><button className="btn danger" onClick={() => post(`/api/users/${act.u.login}/disable`, {}, `${act.u.login} désactivé · action tracée`)}><Ban size={14} />Désactiver</button></>}>
         <p style={{ margin: 0 }}>Le compte ne pourra plus se connecter et ses sessions sont fermées immédiatement. Son historique est conservé. Il peut être réactivé à tout moment. À faire dès le départ d'un collaborateur (ISO 27001 A.5.18, A.6.5).</p>
@@ -198,8 +196,34 @@ function Accounts({ me, onJournal }: { me: string; onJournal: (login: string) =>
   );
 }
 
+/** Choix d'un rôle : les 6 rôles avec ce qu'ils permettent. */
+function RolePicker({ value, onChange }: { value: RoleId; onChange: (r: RoleId) => void }) {
+  return (
+    <div className="role-pick" role="radiogroup" aria-label="Rôle">{ROLE_IDS.map(id => (
+      <label key={id} className={value === id ? 'on' : ''}>
+        <input type="radio" name="role" checked={value === id} onChange={() => onChange(id)} />
+        <img src={`/avatars/${ROLE_AVATAR[id]}.webp`} alt="" width="34" height="34" />
+        <div><b>{ROLES[id].label}</b><span>{ROLES[id].desc}</span></div>
+      </label>))}
+    </div>
+  );
+}
+
+function RoleModal({ u, onClose, onSave }: { u: Account; onClose: () => void; onSave: (r: RoleId) => void }) {
+  const cur: RoleId = u.roleId ?? (u.role === 'admin' ? 'admin' : 'operator');
+  const [r, setR] = useState<RoleId>(cur);
+  return (
+    <Modal title={`Rôle de ${u.name}`} icon={<UserCheck size={18} />} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Annuler</button><button className="btn primary" disabled={r === cur} onClick={() => onSave(r)}>Appliquer « {ROLES[r].label} »</button></>}>
+      <p style={{ marginTop: 0 }}>Rôle actuel : <b>{ROLES[cur].label}</b>.</p>
+      <RolePicker value={r} onChange={setR} />
+      <p className="faint" style={{ fontSize: 12.5, marginBottom: 0 }}>Les sessions ouvertes du compte sont fermées pour que le nouveau rôle s'applique immédiatement. Au moins un administrateur actif est toujours conservé.</p>
+    </Modal>
+  );
+}
+
 function InviteModal({ onClose, onCode }: { onClose: () => void; onCode: (login: string, code: string) => void }) {
-  const [f, setF] = useState({ login: '', name: '', role: 'user' });
+  const [f, setF] = useState<{ login: string; name: string; role: RoleId }>({ login: '', name: '', role: 'operator' });
   const [busy, setBusy] = useState(false);
   const ok = /^[a-z0-9][a-z0-9._-]{1,63}$/.test(f.login) && f.name.trim().length >= 2;
   const submit = () => {
@@ -213,7 +237,7 @@ function InviteModal({ onClose, onCode }: { onClose: () => void; onCode: (login:
       <div className="field"><label htmlFor="inv-name">Nom complet</label><input id="inv-name" className="input" maxLength={80} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="Prénom Nom" /></div>
       <div className="field"><label htmlFor="inv-login">Identifiant</label><input id="inv-login" className="input mono" maxLength={64} value={f.login} onChange={e => setF({ ...f, login: e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, '') })} placeholder="p.nom" />
         <span className="faint" style={{ fontSize: 12 }}>Minuscules, chiffres, point, tiret. Un identifiant nominatif par personne : pas de compte partagé.</span></div>
-      <div className="field"><label>Rôle</label><Segmented value={f.role} onChange={v => setF({ ...f, role: v })} options={[{ v: 'user', l: 'Utilisateur' }, { v: 'admin', l: 'Administrateur' }]} /></div>
+      <div className="field"><label>Rôle</label><RolePicker value={f.role} onChange={role => setF({ ...f, role })} /></div>
       <p className="faint" style={{ fontSize: 12.5, margin: 0 }}>Un code d'activation à usage unique, valable 72 h, est généré. La personne définit elle-même son mot de passe et sa double authentification : personne d'autre ne les connaît.</p>
     </Modal>
   );

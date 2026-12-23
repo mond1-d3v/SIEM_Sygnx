@@ -44,7 +44,7 @@ export function registerCatalogRoutes() {
   });
 
   route('POST', '/api/catalog/jobs', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'agents.manage');
     const b = await readJson(c, 8192);
     const recipe = String(b.recipe ?? ''); const r = RECIPES[recipe];
     if (!r) throw new HttpError(400, 'outil_inconnu');

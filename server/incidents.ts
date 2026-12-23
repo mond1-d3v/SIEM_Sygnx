@@ -124,7 +124,7 @@ export function registerIncidentRoutes() {
   });
 
   route('POST', '/api/incidents/:id', async c => {
-    const s = requireUser(c);
+    const s = requireUser(c, 'incidents.write');
     const r = get(Number(c.params.id));
     if (!r) throw new HttpError(404, 'introuvable');
     const b = await readJson(c, 4096);
@@ -152,7 +152,7 @@ export function registerIncidentRoutes() {
   });
 
   route('POST', '/api/incidents/:id/comments', async c => {
-    const s = requireUser(c);
+    const s = requireUser(c, 'incidents.write');
     const r = get(Number(c.params.id));
     if (!r) throw new HttpError(404, 'introuvable');
     const b = await readJson(c, 8192);

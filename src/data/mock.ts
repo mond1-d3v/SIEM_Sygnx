@@ -119,7 +119,7 @@ export const apis: Api[] = DEMO ? [
 ] : [];
 
 // ---------------------------------------------------------------- Users / audit
-export interface User { login: string; name: string; role: 'admin' | 'sudoer' | 'user'; roleLabel: string; mfa: boolean; last: string; }
+export interface User { login: string; name: string; role: 'admin' | 'sudoer' | 'user'; roleLabel: string; mfa: boolean; last: string; /** Photo de profil choisie (public/avatars/<id>.webp). */ avatar?: string | null }
 export const users: User[] = DEMO ? [
   { login: 't.lefevre', name: 'Thomas Lefèvre', role: 'admin', roleLabel: 'admin', mfa: true, last: '14/12/2026 14:06' },
   { login: 'c.rousseau', name: 'Camille Rousseau', role: 'sudoer', roleLabel: 'user « sudoer »', mfa: true, last: '14/12/2026 11:42' },

@@ -136,7 +136,7 @@ export function registerProbeRoutes() {
   route('GET', '/api/apis', c => { requireUser(c); return listApis(); });
 
   route('POST', '/api/apis', async c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'agents.manage');
     const b = await readJson(c, 4096);
     const name = str(b.name, 'name', 1, 80), url = checkUrl(str(b.url, 'url', 8, 500));
     const method = b.method === 'HEAD' ? 'HEAD' : 'GET';
@@ -150,7 +150,7 @@ export function registerProbeRoutes() {
   });
 
   route('POST', '/api/apis/:id/test', async c => {
-    const s = requireUser(c);
+    const s = requireUser(c, 'agents.manage');
     const t = db.prepare('SELECT id, name, url, method FROM api_targets WHERE id = ?').get(c.params.id) as { id: string; name: string; url: string; method: string } | undefined;
     if (!t) throw new HttpError(404, 'introuvable');
     await run(t);
@@ -159,7 +159,7 @@ export function registerProbeRoutes() {
   });
 
   route('POST', '/api/apis/:id/delete', c => {
-    const s = requireUser(c, 'admin');
+    const s = requireUser(c, 'agents.manage');
     const t = db.prepare('SELECT name, url FROM api_targets WHERE id = ?').get(c.params.id) as { name: string; url: string } | undefined;
     if (!t) throw new HttpError(404, 'introuvable');
     db.prepare('DELETE FROM api_targets WHERE id = ?').run(c.params.id);
