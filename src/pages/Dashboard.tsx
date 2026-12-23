@@ -1,6 +1,6 @@
 import { isDemo } from '../security/storage';
 import { UserAvatar } from '../components/Avatar';
-import { TERM_HELP, MODULE_HELP } from '../data/help';
+import { TERM_HELP } from '../data/help';
 import {
   Cpu, MemoryStick, HardDrive, Gpu, ArrowDownToLine, ArrowUpFromLine, ChevronRight, TrendingUp, LogIn, XCircle,
   ShieldCheck, FileSearch, Biohazard, Crosshair, Bug, Target, Radar, Swords, FileCode2, Activity, Fingerprint,
@@ -13,9 +13,9 @@ import { Level } from '../components/level';
 import { machines, events24h, cves, audit, logs, ruleMeta, mitreTop, alertLevels24h, agentStats, org, users, scoreHistory, connectors, DEMO } from '../data/mock';
 import { useRemote, ago, logins } from '../data/remote';
 import { EmptyFleet } from '../components/DeployAgents';
-import { CoverageCard } from '../components/Coverage';
 import { useLive, fleetAverage, fleetSeries } from '../live';
 import { useRange, RANGES, go } from '../store';
+import { VERSION } from '../lib/version';
 
 const modules = [
   { group: 'Sécurité des endpoints', items: [
@@ -64,50 +64,31 @@ export default function Dashboard() {
 
   return (
     <>
-      {/* ------------------------------------------------ Hero */}
-      <section className="hero" style={{ marginBottom: 16 }}>
-        <svg className="radar" viewBox="0 0 340 340" aria-hidden>
-          {[40, 80, 120, 160].map(r => <circle key={r} cx="170" cy="170" r={r} />)}
-        </svg>
-        <div className="row wrap" style={{ gap: 0, alignItems: 'center', rowGap: 18 }}>
-          <div className="row" style={{ gap: 18, paddingRight: 26 }}>
-            <Ring value={unrated ? 0 : score} size={96} stroke={9} color={scoreColor(score)}>
-              <div><div style={{ fontSize: 28, fontWeight: 800, color: '#fff', letterSpacing: '-.04em', lineHeight: 1 }}>{unrated ? '—' : score}</div><div style={{ fontSize: 10.5, color: '#94a3b8' }}>/ 100</div></div>
-            </Ring>
-            <div>
-              <div className="k">Posture de sécurité · {org.name}<Help tone="onDark" label="Score de sécurité" text={TERM_HELP.score} /></div>
-              <div className="v" style={{ margin: '4px 0' }}>{unrated ? 'Pas encore évalué' : score >= 90 ? 'Excellent' : score >= 80 ? 'Bon niveau' : score >= 60 ? 'À améliorer' : 'Critique'}{unrated ? '' : crit ? `, ${crit} risque(s) critique(s)` : ', aucun risque critique'}</div>
-              <div className="s row" style={{ gap: 8 }}>{trend !== null && <><span className="delta up" style={{ color: trend >= 0 ? '#5ee08a' : '#ff8a8a' }}><TrendingUp size={13} />{trend >= 0 ? '+' : ''}{trend} pts en 14 j</span>· </>}{DEMO ? 'dernière évaluation il y a 4 min' : remote.updatedAt ? `dernière évaluation ${ago(remote.updatedAt)}` : 'en attente des premières données'}</div>
-            </div>
+      {/* ------------------------------------------------ Bandeau de posture */}
+      <section className="ov-hero">
+        <img className="ov-mark" src="/logos/sygnx-192.png" alt="" aria-hidden />
+        <div className="ov-main">
+          <Ring value={unrated ? 0 : score} size={104} stroke={9} color={scoreColor(score)}>
+            <div><div className="ov-score">{unrated ? '—' : score}</div><div className="ov-of">/ 100</div></div>
+          </Ring>
+          <div className="ov-head">
+            <div className="k">Posture de sécurité · {org.name}<Help tone="onDark" label="Score de sécurité" text={TERM_HELP.score} /></div>
+            <h1>{unrated ? 'Pas encore évalué' : score >= 90 ? 'Excellent' : score >= 80 ? 'Bon niveau' : score >= 60 ? 'À améliorer' : 'Critique'}</h1>
+            <div className="ov-sub">{unrated ? 'Déployez un premier agent pour obtenir votre score.' : crit ? `${crit} risque${crit > 1 ? 's' : ''} critique${crit > 1 ? 's' : ''} à traiter en priorité` : 'Aucun risque critique ouvert'}</div>
+            <div className="s row wrap" style={{ gap: 8 }}>{trend !== null && <span className="ov-trend" data-down={trend < 0 || undefined}><TrendingUp size={13} />{trend >= 0 ? '+' : ''}{trend} pts en 14 j</span>}<span>{DEMO ? 'Évalué il y a 4 min' : remote.updatedAt ? `Évalué ${ago(remote.updatedAt)}` : 'En attente des premières données'}</span></div>
+            <button className="btn primary ov-cta" onClick={go('posture')}><ShieldCheck size={15} />Voir les correctifs</button>
           </div>
-          <div className="hero-stat"><div className="k">Agents actifs<Help tone="onDark" label="Agents actifs" text={TERM_HELP.agents} /></div><div className="v num">{agentStats.active}<span style={{ fontSize: 15, color: '#94a3b8' }}> / {totalAgents}</span></div><div className="s">{agentStats.disconnected} déconnectés</div></div>
-          <div className="hero-stat"><div className="k">Alertes critiques<Help tone="onDark" label="Alertes critiques" text={TERM_HELP.critAlerts} /></div><div className="v num" style={{ color: '#ff8a8a' }}>{alertLevels24h.critical}</div><div className="s">{rangeLabel}</div></div>
-          <div className="hero-stat"><div className="k">CVE exploitées (KEV)<Help tone="onDark" label="KEV" text={TERM_HELP.kev} /></div><div className="v num" style={{ color: '#ffc46b' }}>{kev}</div><div className="s">à corriger sous 72 h</div></div>
-          <div className="hero-stat"><div className="k">Événements / s<Help tone="onDark" label="Événements par seconde" text={TERM_HELP.eps} /></div><div className="v num"><AnimatedNumber value={live.eps} /></div><div style={{ width: 120, height: 20 }}><Sparkline data={live.events.slice(-30)} color="#6cc7ff" height={20} /></div></div>
-          <div style={{ marginLeft: 'auto' }}><button className="btn primary" onClick={go('posture')}><ShieldCheck size={15} />Voir les correctifs</button></div>
+        </div>
+        <div className="ov-stats">
+          <button className="ov-stat" onClick={go('machines')}><div className="k">Agents actifs<Help tone="onDark" label="Agents actifs" text={TERM_HELP.agents} /></div><div className="v num">{agentStats.active}<small> / {totalAgents}</small></div><div className="s">{agentStats.disconnected ? `${agentStats.disconnected} déconnecté${agentStats.disconnected > 1 ? 's' : ''}` : 'tous connectés'}</div></button>
+          <button className="ov-stat" onClick={go('logs')}><div className="k">Alertes critiques<Help tone="onDark" label="Alertes critiques" text={TERM_HELP.critAlerts} /></div><div className="v num" data-tone={alertLevels24h.critical ? 'crit' : undefined}>{alertLevels24h.critical}</div><div className="s">{rangeLabel}</div></button>
+          <button className="ov-stat" onClick={go('cves')}><div className="k">CVE exploitées<Help tone="onDark" label="KEV" text={TERM_HELP.kev} /></div><div className="v num" data-tone={kev ? 'warn' : undefined}>{kev}</div><div className="s">{kev ? 'liste KEV · sous 72 h' : 'aucune (liste KEV)'}</div></button>
+          <div className="ov-stat"><div className="k">Événements / s<Help tone="onDark" label="Événements par seconde" text={TERM_HELP.eps} /></div><div className="v num"><AnimatedNumber value={live.eps} /></div><div className="ov-spark"><Sparkline data={live.events.slice(-30)} color="#6cc7ff" height={22} /></div></div>
         </div>
       </section>
 
       {!DEMO && !machines.length && <Card style={{ marginBottom: 16 }}><EmptyFleet what="données du tableau de bord" /></Card>}
       <div className="grid g-12">
-        <CoverageCard />
-        {/* ------------------------------------------------ Agents summary */}
-        <Card className="c-4" title="Résumé des agents" right={<button className="btn ghost sm" onClick={go('machines')}>Agents<ChevronRight size={14} /></button>}>
-          <div className="row" style={{ gap: 22 }}>
-            <Donut size={136} stroke={15} parts={[
-              { label: 'Actifs', value: agentStats.active, color: 'var(--good)' }, { label: 'Dégradés', value: agentStats.degraded, color: 'var(--warn)' },
-              { label: 'Déconnectés', value: agentStats.disconnected, color: 'var(--crit)' }, { label: 'En attente', value: agentStats.pending, color: 'var(--text-3)' }]}
-              center={<div><div style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-.03em' }}>{totalAgents}</div><div className="faint" style={{ fontSize: 11 }}>agents</div></div>} />
-            <div className="col" style={{ flex: 1, gap: 9, fontSize: 13 }}>
-              {[['Actifs', agentStats.active, 'var(--good)'], ['Dégradés', agentStats.degraded, 'var(--warn)'], ['Déconnectés', agentStats.disconnected, 'var(--crit)'], ['En attente', agentStats.pending, 'var(--text-3)']].map(([l, v, c]) => (
-                <div className="row" key={l as string}><i style={{ width: 9, height: 9, borderRadius: 3, background: c as string }} /><span className="muted">{l}</span><b className="num" style={{ marginLeft: 'auto' }}>{v}</b></div>
-              ))}
-              <div className="sep" style={{ margin: '4px 0' }} />
-              <div className="faint" style={{ fontSize: 11.5 }}>Couverture : <b style={{ color: 'var(--text)' }}>{coverage} %</b> du parc{DEMO ? ' · v2.4.1' : versions.length ? ` · v${versions.join(', v')}` : ''}</div>
-            </div>
-          </div>
-        </Card>
-
         {/* ------------------------------------------------ Alerts by severity */}
         <Card className="c-8" title={`Alertes — ${rangeLabel}`} sub={<>Classées par niveau de règle (0 à 15)<Help label="Niveau de règle" text={TERM_HELP.ruleLevel} /></>} right={<button className="btn ghost sm" onClick={go('logs')}>Threat hunting<ChevronRight size={14} /></button>}>
           <div className="sev-grid" style={{ marginBottom: 14 }}>
@@ -123,23 +104,58 @@ export default function Dashboard() {
             keys={[{ key: 'info', name: 'Faible', color: 'var(--s1)' }, { key: 'warning', name: 'Moyenne', color: 'var(--warn)' }, { key: 'critical', name: 'Critique', color: 'var(--crit)' }]} />
         </Card>
 
-        {/* ------------------------------------------------ Modules */}
-        <div className="c-12" style={{ marginTop: 4 }}>
-          <div className="row" style={{ marginBottom: 10 }}><h2 style={{ margin: 0, fontSize: 15, letterSpacing: '-.01em' }}>Modules<Help label="Modules" text={TERM_HELP.modules} /></h2><span className="faint" style={{ fontSize: 12.5 }}>Accès direct aux fonctions de la plateforme</span></div>
-          <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
-            {modules.map(g => (
-              <div className="mod-group" key={g.group}>
-                <h4>{g.group}</h4>
-                {g.items.map(it => (
-                  <button key={it.t} className="mod" onClick={go(it.to)}>
-                    {'logo' in it ? <BrandIcon name={it.logo!} size={36} /> : <div className="icon-tile" style={{ width: 36, height: 36, background: `color-mix(in srgb, ${it.c} 14%, transparent)`, color: it.c }}>{it.icon}</div>}
-                    <div style={{ minWidth: 0 }}><div className="t">{it.t}{MODULE_HELP[it.t] && <Help label={it.t} text={MODULE_HELP[it.t]} />}</div><div className="s">{it.s}</div></div>
-                    <ChevronRight size={15} className="faint" style={{ marginLeft: 'auto', flex: 'none' }} />
-                  </button>
-                ))}
-              </div>
-            ))}
+        {/* ------------------------------------------------ Agents summary */}
+        <Card className="c-4" title="Résumé des agents" right={<button className="btn ghost sm" onClick={go('machines')}>Agents<ChevronRight size={14} /></button>}>
+          <div className="row" style={{ gap: 22 }}>
+            <Donut size={136} stroke={15} parts={[
+              { label: 'Actifs', value: agentStats.active, color: 'var(--good)' }, { label: 'Dégradés', value: agentStats.degraded, color: 'var(--warn)' },
+              { label: 'Déconnectés', value: agentStats.disconnected, color: 'var(--crit)' }, { label: 'En attente', value: agentStats.pending, color: 'var(--text-3)' }]}
+              center={<div><div style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-.03em' }}>{totalAgents}</div><div className="faint" style={{ fontSize: 11 }}>agents</div></div>} />
+            <div className="col" style={{ flex: 1, gap: 9, fontSize: 13 }}>
+              {[['Actifs', agentStats.active, 'var(--good)'], ['Dégradés', agentStats.degraded, 'var(--warn)'], ['Déconnectés', agentStats.disconnected, 'var(--crit)'], ['En attente', agentStats.pending, 'var(--text-3)']].map(([l, v, c]) => (
+                <div className="row" key={l as string}><i style={{ width: 9, height: 9, borderRadius: 3, background: c as string }} /><span className="muted">{l}</span><b className="num" style={{ marginLeft: 'auto' }}>{v}</b></div>
+              ))}
+              <div className="sep" style={{ margin: '4px 0' }} />
+              <div className="faint" style={{ fontSize: 11.5 }}>Connectés : <b style={{ color: 'var(--text)' }}>{coverage} %</b> du parc{DEMO ? ` · agents v${VERSION}` : versions.length ? ` · agents v${versions.join(', v')}` : ''}</div>
+            </div>
           </div>
+        </Card>
+
+        {/* ------------------------------------------------ Alerts feed */}
+        <Card className="c-8 flush">
+          <div className="panel-head"><h3 className="card-title">Dernières alertes</h3><span className="badge">niveau ≥ 3</span><button className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={go('logs')}>Ouvrir dans Threat hunting<ChevronRight size={14} /></button></div>
+          <div className="table-wrap"><table className="table">
+            <thead><tr><th>Heure</th><th>Agent</th><th>Description</th><th>Niv.</th><th>MITRE</th></tr></thead>
+            <tbody>{feed.map(l => { const r = ruleMeta[l.id]; const m = machines.find(x => x.name === l.host); return (
+              <tr key={l.id} className="clickable" onClick={go('logs')}>
+                <td className="mono faint">{l.ts}</td>
+                <td><div className="row" style={{ gap: 8 }}>{m && <MachineAvatar m={m} size={22} badge={false} />}<span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{l.host}</span></div></td>
+                <td style={{ maxWidth: 0, width: '100%' }}><div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={l.msg}>{l.msg}</div></td>
+                <td><Level l={r.level} /></td>
+                <td>{r.mitre ? <span className="mitre">{r.mitre}</span> : <span className="faint">—</span>}</td>
+              </tr>); })}</tbody>
+          </table></div>
+          {!feed.length && <div className="empty">Aucune alerte de niveau 3 ou plus{DEMO ? '' : ' : elles apparaîtront ici dès que les agents remonteront des événements'}.</div>}
+        </Card>
+
+        {/* ------------------------------------------------ Hot agents + access */}
+        <div className="c-4 col" style={{ gap: 16 }}>
+          <Card title="Agents les plus chargés" right={<span className="live-tag">Live</span>}>
+            <div className="list">{hot.map(m => { const x = live.byId[m.id]; return (
+              <div className="list-row" key={m.id} style={{ cursor: 'pointer' }} onClick={go('machines')}>
+                <MachineAvatar m={m} size={30} badge={false} />
+                <div className="grow"><div className="t">{m.name}</div><div style={{ width: '100%', height: 18 }}><Sparkline data={live.hist[m.id].cpu.slice(-30)} color={levelColor(x.cpu)} height={18} max={100} /></div></div>
+                <b className="num" style={{ color: levelColor(x.cpu), width: 44, textAlign: 'right' }}>{x.cpu.toFixed(0)} %</b>
+              </div>); })}{!hot.length && <div className="empty">Aucun agent actif.</div>}</div>
+          </Card>
+          <Card title="Connexions à la console" right={<button className="btn ghost sm" onClick={go('audit')}>Traçabilité<ChevronRight size={14} /></button>}>
+            <div className="list">{(DEMO ? audit.filter(a => a.action === "Connexion") : logins).slice(0, 3).map((a, i) => (
+              <div className="list-row" key={i}>
+                <UserAvatar login={a.login} name={users.find(u => u.login === a.login)?.name ?? a.login} size={26} me={!isDemo() && a.login === remote.me?.login} style={a.result === 'success' ? undefined : { boxShadow: '0 0 0 2px var(--crit)' }} />
+                <div className="grow"><div className="t">{a.login}</div><div className="s mono">{a.ts.slice(0, 16)} · {a.ip}</div></div>
+                {a.result === 'success' ? <span className="badge good"><LogIn size={12} />OK</span> : <span className="badge crit"><XCircle size={12} />Échec</span>}
+              </div>))}</div>
+          </Card>
         </div>
 
         {/* ------------------------------------------------ Live resources */}
@@ -175,43 +191,23 @@ export default function Dashboard() {
           </div>
         </Card>
 
-        {/* ------------------------------------------------ Alerts feed */}
-        <Card className="c-8 flush">
-          <div className="panel-head"><h3 className="card-title">Dernières alertes</h3><span className="badge">niveau ≥ 3</span><button className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={go('logs')}>Ouvrir dans Threat hunting<ChevronRight size={14} /></button></div>
-          <div className="table-wrap"><table className="table">
-            <thead><tr><th>Heure</th><th>Agent</th><th>Description</th><th>Niv.</th><th>Règle</th><th>MITRE</th></tr></thead>
-            <tbody>{feed.map(l => { const r = ruleMeta[l.id]; const m = machines.find(x => x.name === l.host); return (
-              <tr key={l.id} className="clickable" onClick={go('logs')}>
-                <td className="mono faint">{l.ts}</td>
-                <td><div className="row" style={{ gap: 8 }}>{m && <MachineAvatar m={m} size={22} badge={false} />}<span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{l.host}</span></div></td>
-                <td style={{ maxWidth: 360 }}><div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.msg}</div></td>
-                <td><Level l={r.level} /></td>
-                <td className="mono faint">{r.rule}</td>
-                <td>{r.mitre ? <span className="mitre">{r.mitre}</span> : <span className="faint">—</span>}</td>
-              </tr>); })}</tbody>
-          </table></div>
-          {!feed.length && <div className="empty">Aucune alerte de niveau 3 ou plus{DEMO ? '' : ' : elles apparaîtront ici dès que les agents remonteront des événements'}.</div>}
+        {/* ------------------------------------------------ Accès rapide */}
+        <Card className="c-12" title="Accès rapide" sub="Les fonctions de la plateforme, par domaine" right={<Help label="Modules" text={TERM_HELP.modules} />}>
+          <div className="quick">
+            {modules.map(g => (
+              <div className="quick-group" key={g.group}>
+                <h4>{g.group}</h4>
+                {g.items.map(it => (
+                  <button key={it.t} className="quick-item" onClick={go(it.to)} title={it.s}>
+                    {'logo' in it ? <BrandIcon name={it.logo!} size={26} /> : <span className="quick-ic">{it.icon}</span>}
+                    <span className="quick-t">{it.t}<small>{it.s}</small></span>
+                    <ChevronRight size={14} className="faint" />
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
         </Card>
-
-        {/* ------------------------------------------------ Hot agents + access */}
-        <div className="c-4 col" style={{ gap: 16 }}>
-          <Card title="Agents les plus chargés" right={<span className="live-tag">Live</span>}>
-            <div className="list">{hot.map(m => { const x = live.byId[m.id]; return (
-              <div className="list-row" key={m.id} style={{ cursor: 'pointer' }} onClick={go('machines')}>
-                <MachineAvatar m={m} size={30} badge={false} />
-                <div className="grow"><div className="t">{m.name}</div><div style={{ width: '100%', height: 18 }}><Sparkline data={live.hist[m.id].cpu.slice(-30)} color={levelColor(x.cpu)} height={18} max={100} /></div></div>
-                <b className="num" style={{ color: levelColor(x.cpu), width: 44, textAlign: 'right' }}>{x.cpu.toFixed(0)} %</b>
-              </div>); })}{!hot.length && <div className="empty">Aucun agent actif.</div>}</div>
-          </Card>
-          <Card title="Connexions à la console" right={<button className="btn ghost sm" onClick={go('audit')}>Traçabilité<ChevronRight size={14} /></button>}>
-            <div className="list">{(DEMO ? audit.filter(a => a.action === "Connexion") : logins).slice(0, 3).map((a, i) => (
-              <div className="list-row" key={i}>
-                <UserAvatar login={a.login} name={users.find(u => u.login === a.login)?.name ?? a.login} size={26} me={!isDemo() && a.login === remote.me?.login} style={a.result === 'success' ? undefined : { boxShadow: '0 0 0 2px var(--crit)' }} />
-                <div className="grow"><div className="t">{a.login}</div><div className="s mono">{a.ts.slice(0, 16)} · {a.ip}</div></div>
-                {a.result === 'success' ? <span className="badge good"><LogIn size={12} />OK</span> : <span className="badge crit"><XCircle size={12} />Échec</span>}
-              </div>))}</div>
-          </Card>
-        </div>
 
         <Card className="c-12" style={{ padding: 14 }}>
           <div className="row wrap" style={{ gap: 14, fontSize: 12.5 }}>

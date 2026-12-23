@@ -41,20 +41,6 @@ export const TERM_HELP = {
 } as const;
 
 /** Modules de la vue d'ensemble. */
-export const MODULE_HELP: Record<string, string> = {
-  'Évaluation de configuration': 'Vérifie chaque machine contre les recommandations CIS (mots de passe, services inutiles, droits…) et signale les écarts.',
-  'Intégrité des fichiers': 'Surveille les fichiers sensibles (configuration, binaires système) et alerte dès qu’ils sont modifiés, ajoutés ou supprimés.',
-  'Détection de malware': 'Recherche des signes de logiciel malveillant : fichiers connus, rootkits, indicateurs de compromission (IOC).',
-  'Threat hunting': 'Recherche libre dans tous les journaux pour retrouver la trace d’une attaque.',
-  Vulnérabilités: 'Liste les failles connues par machine, avec leur gravité (CVSS), leur probabilité d’exploitation (EPSS) et leur exploitation réelle (KEV).',
-  'MITRE ATT&CK': 'Classe les alertes selon la matrice MITRE ATT&CK, le référentiel mondial des techniques d’attaque, pour voir à quelle étape un attaquant en est.',
-  'Scans & découverte': 'Lance et programme les analyses : vulnérabilités, découverte réseau, conformité, conteneurs.',
-  Pentest: 'Test d’intrusion : attaque autorisée menée par une équipe qualifiée sur un périmètre signé. Sygnx en tient le registre et contrôle la configuration web, sans attaquer.',
-  'Hardening & IaC': 'Détecte les mauvaises configurations dans vos fichiers Docker, Kubernetes et Terraform.',
-  'Amazon Web Services': 'Récupère les journaux CloudTrail, les comptes IAM et les alertes Security Hub de vos comptes AWS.',
-  'Microsoft Azure': 'Récupère les comptes Entra ID, les alertes Defender for Cloud et les journaux d’activité Azure.',
-  'Active Directory': 'Synchronise utilisateurs, groupes et GPO, et repère les comptes à privilèges à risque.',
-};
 
 /** Outils du catalogue : à quoi ils servent concrètement. */
 export const TOOL_HELP: Record<string, string> = {
