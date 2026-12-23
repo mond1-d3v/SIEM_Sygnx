@@ -31,6 +31,9 @@ export const JOB_ACTIONS: Record<string, string> = {
 export const serverUrl = (c: Ctx) => config.publicUrl || c.origin;
 
 // ---------------------------------------------------------------- Authentification d'un agent
+/** Seuils de température (°C) : alerte, puis alerte critique. */
+export const TEMP_WARN = 85, TEMP_CRIT = 95;
+
 interface AgentRow { id: string; secret_hash: string; revoked: number; hostname: string }
 function agentAuth(c: Ctx): AgentRow {
   const h = c.req.headers.authorization ?? '';
@@ -50,6 +53,8 @@ export function requireTransport(c: Ctx) {
 /** Caractères de contrôle (0x00-0x1F, 0x7F), construits sans séquence littérale. */
 const CTRL = new RegExp(`[${String.fromCharCode(0)}-${String.fromCharCode(31)}${String.fromCharCode(127)}]`, 'g');
 const S = (v: unknown, max = 200) => (typeof v === 'string' ? v.replace(CTRL, ' ').trim().slice(0, max) : undefined);
+/** Température plausible (1–149 °C) ; toute autre valeur (capteur absent, aberrant) est ignorée, jamais bornée. */
+const tempOf = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 1 && v < 150 ? v : undefined);
 const N = (v: unknown, min = 0, max = 1e12) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Number(v))) : undefined);
 /** Audit Active Directory remonté par un agent Windows installé sur un contrôleur de domaine : champs connus uniquement. */
 function adFacts(v: unknown) {
@@ -125,13 +130,21 @@ export function registerAgentRoutes() {
     const b = await readJson(c, 4 * 1024 * 1024);
     const now = Date.now();
     const h = obj(b.host), m = obj(b.metrics), u = obj(b.updates);
-    const metrics = { cpu: N(m.cpu, 0, 100), ram: N(m.ram, 0, 100), disk: N(m.disk, 0, 100), net_in: N(m.netIn, 0, 1e9), net_out: N(m.netOut, 0, 1e9), temp: N(m.temp, 0, 150) };
+    const metrics = { cpu: N(m.cpu, 0, 100), ram: N(m.ram, 0, 100), disk: N(m.disk, 0, 100), net_in: N(m.netIn, 0, 1e9), net_out: N(m.netOut, 0, 1e9), temp: tempOf(m.temp) };
     const ports = (Array.isArray(b.ports) ? b.ports : []).slice(0, 500).map(p => ({ port: N(obj(p).port, 1, 65535) ?? 0, addr: S(obj(p).addr, 64) ?? '', proc: S(obj(p).proc, 64) ?? '' })).filter(p => p.port);
     const checks = (Array.isArray(b.checks) ? b.checks : []).slice(0, 100).map(x => ({ id: S(obj(x).id, 40) ?? '', status: obj(x).status === 'fail' ? 'fail' : obj(x).status === 'pass' ? 'pass' : 'na', detail: S(obj(x).detail, 300) ?? '' }))
       .filter(x => x.id in CHECKS);
     if (b.ports !== undefined) checks.push(...portChecks(ports));
 
     tx(() => {
+      // Température : un événement quand la machine franchit un seuil à la hausse (pas un par remontée).
+      if (metrics.temp !== undefined) {
+        const prev = (db.prepare('SELECT temp FROM agents WHERE id = ?').get(a.id) as { temp: number | null } | undefined)?.temp ?? 0;
+        const crossed = metrics.temp >= TEMP_CRIT && prev < TEMP_CRIT ? 'critical' : metrics.temp >= TEMP_WARN && prev < TEMP_WARN ? 'warning' : null;
+        if (crossed) insertEvents([{ agentId: a.id, host: a.hostname, ts: now, source: 'sygnx-health', level: crossed,
+          msg: `Température élevée : ${Math.round(metrics.temp)} °C (seuil ${crossed === 'critical' ? TEMP_CRIT : TEMP_WARN} °C)`,
+          fields: { check: 'temperature', temp_c: String(Math.round(metrics.temp)), threshold_c: String(crossed === 'critical' ? TEMP_CRIT : TEMP_WARN) } }]);
+      }
       const info = Object.keys(h).length ? hostInfo({ ...h, hostname: h.hostname ?? a.hostname }) : null;
       if (info && info.hostname !== a.hostname) {
         db.prepare('UPDATE agents SET hostname = ? WHERE id = ?').run(info.hostname, a.id);

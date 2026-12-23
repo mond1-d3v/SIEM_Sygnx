@@ -11,7 +11,17 @@ const BRUTE: Explain = {
   verify: 'Recherchez « source.ip:<adresse> » : plus aucun nouvel échec ne doit apparaître après le blocage.',
 };
 
+const HEAT: Explain = {
+  what: 'La machine a dépassé un seuil de température (85 °C : alerte, 95 °C : critique).',
+  impact: 'Au-delà, le processeur ralentit pour se protéger ; une chauffe durable abîme le matériel et peut provoquer des arrêts brutaux.',
+  todo: 'Vérifiez la ventilation (poussière, ventilateur arrêté, salle trop chaude) et ce qui charge la machine (processus, tâche planifiée, minage).',
+  command: 'sensors 2>/dev/null || cat /sys/class/hwmon/hwmon*/temp*_input',
+  verify: 'La température affichée dans Agents & actifs doit redescendre sous 85 °C dans les minutes qui suivent.',
+};
+
 export const EXPLAIN: Record<string, Explain> = {
+  'SX-1010': HEAT,
+  'SX-1011': HEAT,
   'SX-5710': { ...BRUTE, what: 'Échec de connexion SSH (mauvais mot de passe ou compte inexistant).',
     todo: 'Si l\'adresse est externe : réservez SSH au VPN et imposez les clés.', command: "sed -i 's/^#\\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config && systemctl reload ssh" },
   'SX-5715': { what: 'Connexion SSH réussie.', impact: 'Normal si la personne et l\'adresse sont connues.', todo: 'Vérifiez que le compte et l\'adresse sont attendus.', verify: 'Comparez avec les connexions habituelles du compte (recherche « user:<compte> »).' },

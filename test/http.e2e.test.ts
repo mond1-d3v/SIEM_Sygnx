@@ -351,6 +351,18 @@ test('revérification : demande aux agents, suivi jusqu\'au verdict (corrigé / 
   assert.ok((st3.json.agentCommands as string[]).some(c => /systemctl status sygnx-agent/.test(c)));
 });
 
+test('température : alerte au franchissement des seuils, pas à chaque remontée', async () => {
+  const send = async (temp: number | null) => assert.equal((await agentReq(agentAuth, { agent: { version: '1.3.0' }, metrics: { cpu: 10, ram: 20, disk: 30, temp } })).status, 200);
+  for (const t of [60, 88, 90, 89, 96, 97, 70, null, 87, 200]) await send(t); // 200 °C : hors bornes, ignoré
+  const r = await req(`/api/events?q=${encodeURIComponent('source:sygnx-health')}&limit=50`);
+  assert.equal(r.status, 200, r.text);
+  const msgs = [...r.text.matchAll(/Température élevée : (\d+) °C \(seuil (\d+) °C\)/g)].map(m => `${m[1]}/${m[2]}`).sort();
+  assert.deepEqual(msgs, ['87/85', '88/85', '96/95'], 'une alerte par franchissement : 88 (alerte), 96 (critique), 87 après refroidissement');
+  assert.match(r.text, /SX-1011/); assert.match(r.text, /SX-1010/);
+  const m = await req('/api/console/snapshot');
+  assert.equal(m.status, 200);
+});
+
 test('changement de nom et d\'adresse IP : validé, confirmé par TOTP, appliqué par l\'agent un changement à la fois', async () => {
   const id = /Bearer (ag_[^.]+)\./.exec(agentAuth)![1];
   const step = Math.floor(Date.now() / 30_000);

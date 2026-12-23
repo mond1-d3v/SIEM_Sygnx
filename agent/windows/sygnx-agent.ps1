@@ -95,6 +95,24 @@ function Get-NetBytes {
   return @{ Rx = $rx; Tx = $tx; T = [DateTime]::UtcNow }
 }
 
+# Température du processeur (°C) : zones thermiques ACPI (WMI, l'agent tourne en SYSTEM), sinon compteurs de
+# performance « Thermal Zone Information ». $null si la machine n'expose aucun capteur (VM, nombreux postes fixes).
+function Get-CpuTemp {
+  $vals = @()
+  try { $vals += Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop | ForEach-Object { $_.CurrentTemperature / 10 - 273.15 } } catch { }
+  if (-not $vals) {
+    try {
+      $vals += Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction Stop | ForEach-Object {
+        if ($_.HighPrecisionTemperature) { $_.HighPrecisionTemperature / 10 - 273.15 } elseif ($_.Temperature) { $_.Temperature - 273.15 }
+      }
+    } catch { }
+  }
+  # Hors 1–149 °C : valeur aberrante (certaines cartes renvoient 0 K ou une constante).
+  $ok = @($vals | Where-Object { $_ -gt 1 -and $_ -lt 150 })
+  if (-not $ok) { return $null }
+  return [Math]::Round(($ok | Measure-Object -Maximum).Maximum, 0)
+}
+
 function Get-Metrics {
   $os = Get-CimInstance Win32_OperatingSystem
   $cpu = (Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
@@ -108,7 +126,7 @@ function Get-Metrics {
   return [ordered]@{
     cpu = [Math]::Round([double]$cpu, 1)
     ram = [Math]::Round((1 - $os.FreePhysicalMemory / $os.TotalVisibleMemorySize) * 100, 1)
-    disk = $diskPct; netIn = [Math]::Round($in, 1); netOut = [Math]::Round($out, 1); temp = $null
+    disk = $diskPct; netIn = [Math]::Round($in, 1); netOut = [Math]::Round($out, 1); temp = (Get-CpuTemp)
   }
 }
 

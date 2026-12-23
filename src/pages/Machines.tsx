@@ -69,6 +69,7 @@ export default function Machines() {
                 <div className="row" style={{ fontSize: 12.5 }}>
                   <span className="mono faint">{m.ip}</span>
                   {!off && <span className="row faint" style={{ gap: 4 }}><Wifi size={13} />{x.netIn.toFixed(0)} Mb/s</span>}
+                  {!off && x.temp > 0 && <span className="row" style={{ gap: 3, color: tempColor(x.temp) }} title="Température du processeur"><Thermometer size={13} />{x.temp.toFixed(0)} °C</span>}
                   <span style={{ marginLeft: 'auto' }} className="row"><span className="faint">Score</span><b style={{ color: scoreColor(m.score) }}>{m.score}</b></span>
                 </div>
               </Card>
@@ -78,7 +79,7 @@ export default function Machines() {
       ) : (
         <Card className="flush">
           <div className="table-wrap"><table className="table">
-            <thead><tr><th>ID</th><th>Agent</th><th>Adresse IP</th><th>Système</th><th>Version</th><th>Groupes</th><th>État</th><th style={{ width: 130 }}>CPU</th><th style={{ width: 130 }}>RAM</th><th>Score</th></tr></thead>
+            <thead><tr><th>ID</th><th>Agent</th><th>Adresse IP</th><th>Système</th><th>Version</th><th>Groupes</th><th>État</th><th style={{ width: 130 }}>CPU</th><th style={{ width: 130 }}>RAM</th><th>Temp.</th><th>Score</th></tr></thead>
             <tbody>{list.map(m => { const x = live.byId[m.id]; const off = m.status === 'offline'; return (
               <tr key={m.id} className="clickable" onClick={() => setOpen(m)}>
                 <td className="mono faint">{agentId(m)}</td>
@@ -90,6 +91,7 @@ export default function Machines() {
                 <td><StatusLabel s={m.status} /></td>
                 <td>{off ? <span className="faint">—</span> : <Meter value={x.cpu} right={`${x.cpu.toFixed(0)} %`} />}</td>
                 <td>{off ? <span className="faint">—</span> : <Meter value={x.ram} right={`${x.ram.toFixed(0)} %`} />}</td>
+                <td className="num" style={{ whiteSpace: 'nowrap', color: x.temp > 0 && !off ? tempColor(x.temp) : undefined }}>{!off && x.temp > 0 ? `${x.temp.toFixed(0)} °C` : <span className="faint" title={noTemp(m)}>—</span>}</td>
                 <td><b style={{ color: scoreColor(m.score) }}>{m.score}</b></td>
               </tr>); })}</tbody>
           </table></div>
@@ -99,6 +101,12 @@ export default function Machines() {
     </>
   );
 }
+
+/** Seuils identiques à ceux du serveur (server/agents.ts) : au-delà, une alerte est créée. */
+const TEMP_WARN = 85, TEMP_CRIT = 95;
+const tempColor = (t: number) => (t >= TEMP_CRIT ? 'var(--crit)' : t >= TEMP_WARN ? 'var(--warn-ink)' : undefined);
+/** Pourquoi la température manque : les VM, conteneurs et WSL n'exposent pas les capteurs de l'hôte. */
+const noTemp = (m: Machine) => (m.kind === 'vm' || m.kind === 'container' ? 'Machine virtuelle, conteneur ou WSL : les capteurs de l\'hôte ne sont pas visibles.' : 'Aucun capteur de température exposé par cette machine.');
 
 export function MachineDrawer({ m, onClose }: { m: Machine; onClose: () => void }) {
   const live = useLive(); const x = live.byId[m.id]; const h = live.hist[m.id];
@@ -143,7 +151,7 @@ export function MachineDrawer({ m, onClose }: { m: Machine; onClose: () => void 
         </Card>
         <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           <Card style={{ padding: 14 }}><div className="row faint" style={{ fontSize: 12.5 }}><Wifi size={14} />Réseau entrant</div><div style={{ fontSize: 20, fontWeight: 700 }}><AnimatedNumber value={x.netIn} /> <small className="faint">Mb/s</small></div><Sparkline data={h.netIn} color="var(--s1)" height={34} /></Card>
-          <Card style={{ padding: 14 }}><div className="row faint" style={{ fontSize: 12.5 }}><Thermometer size={14} />Température</div><div style={{ fontSize: 20, fontWeight: 700 }}>{x.temp ? <><AnimatedNumber value={x.temp} /> <small className="faint">°C</small></> : <span className="faint">n/d (VM)</span>}</div><div className="faint" style={{ fontSize: 12, marginTop: 6 }}>Seuil d'alerte : 85 °C</div></Card>
+          <Card style={{ padding: 14 }}><div className="row faint" style={{ fontSize: 12.5 }}><Thermometer size={14} />Température processeur</div><div style={{ fontSize: 20, fontWeight: 700, color: x.temp ? tempColor(x.temp) : undefined }}>{x.temp ? <><AnimatedNumber value={x.temp} /> <small className="faint">°C</small></> : <span className="faint" style={{ fontSize: 14, fontWeight: 500 }}>Non disponible</span>}</div><div className="faint" style={{ fontSize: 12, marginTop: 6 }}>{x.temp ? `Alerte à ${TEMP_WARN} °C, critique à ${TEMP_CRIT} °C` : noTemp(m)}</div></Card>
         </div>
       </div>)}
       {tab === 'scans' && <div className="list">{myScans.map(s => (

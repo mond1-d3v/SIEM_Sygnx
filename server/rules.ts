@@ -42,6 +42,8 @@ const P: Pattern[] = [
     rule: { id: 'SX-5903', level: 10, mitre: 'T1098', tactic: 'Persistance', title: 'Compte ajouté au groupe sudo / wheel' } },
   { test: m => LOG_TAMPER.test(m), rule: { id: 'SX-5501', level: 12, mitre: 'T1070', tactic: 'Évasion', title: 'Effacement de journaux ou de l\'historique (Linux)' } },
   { test: m => /Out of memory|oom-kill/i.test(m), rule: { id: 'SX-1002', level: 7, title: 'Mémoire saturée (OOM)' } },
+  { test: (_, s, f) => s === 'sygnx-health' && f.check === 'temperature' && Number(f.temp_c) >= 95, rule: { id: 'SX-1011', level: 12, title: 'Température critique' } },
+  { test: (_, s, f) => s === 'sygnx-health' && f.check === 'temperature', rule: { id: 'SX-1010', level: 8, title: 'Température élevée' } },
   { test: m => /segfault/i.test(m), rule: { id: 'SX-1003', level: 5, title: 'Plantage de processus' } },
   { test: (_, s, f) => win(s, f, '4625'), rule: { id: 'SX-60122', level: 5, mitre: 'T1110', tactic: 'Accès aux identifiants', title: 'Échec de connexion Windows' } },
   { test: (_, s, f) => win(s, f, '4624') && f.logon_type === '10' && isPublicIp(f.src_ip), rule: { id: 'SX-60125', level: 11, mitre: 'T1133', tactic: 'Accès initial', title: 'Connexion Bureau à distance depuis Internet' } },

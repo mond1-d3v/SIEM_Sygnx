@@ -74,6 +74,31 @@ set_curl_opts() {
 read_cpu() { awk '/^cpu /{idle=$5+$6; total=0; for(i=2;i<=NF;i++) total+=$i; print idle, total}' /proc/stat; }
 read_net() { awk 'NR>2{gsub(":"," "); if($1!="lo"){rx+=$2; tx+=$10}} END{print rx+0, tx+0}' /proc/net/dev; }
 
+# Température du processeur (°C) : capteurs matériels hwmon (coretemp Intel, k10temp/zenpower AMD, SoC ARM, ACPI),
+# sinon zones thermiques du noyau. Vide si la machine n'expose aucun capteur (VM, conteneur, WSL).
+read_temp() {
+  local best=0 d n f v
+  for d in /sys/class/hwmon/hwmon*; do
+    n=$(cat "$d/name" 2>/dev/null) || continue
+    case "$n" in coretemp|k10temp|zenpower|cpu_thermal|soc_thermal|acpitz|thinkpad|dell_smm) ;; *) continue ;; esac
+    for f in "$d"/temp*_input; do
+      v=$(cat "$f" 2>/dev/null) || continue
+      case "$v" in ''|*[!0-9]*) continue ;; esac
+      [ "$v" -gt "$best" ] && best=$v
+    done
+  done
+  if [ "$best" -eq 0 ]; then
+    for f in /sys/class/thermal/thermal_zone*/temp; do
+      v=$(cat "$f" 2>/dev/null) || continue
+      case "$v" in ''|*[!0-9]*) continue ;; esac
+      [ "$v" -gt "$best" ] && best=$v
+    done
+  fi
+  # Millidegrés → degrés ; hors 1–149 °C : capteur absent ou valeur aberrante.
+  [ "$best" -gt 1000 ] && [ "$best" -lt 150000 ] && printf '%d' $((best / 1000))
+  return 0
+}
+
 PREV_CPU="" PREV_NET="" PREV_T=""
 metrics_json() {
   local cpu_now net_now t cpu=null netin=null netout=null
@@ -87,7 +112,7 @@ metrics_json() {
   local ram disk temp
   ram=$(awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{if(t>0) printf "%.1f", (1-a/t)*100; else print "null"}' /proc/meminfo)
   disk=$(df -P / 2>/dev/null | awk 'NR==2{gsub("%","",$5); print $5}')
-  temp=$(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | sort -n | tail -1 | awk '{if($1>0) printf "%.0f", $1/1000}')
+  temp=$(read_temp)
   printf '{"cpu":%s,"ram":%s,"disk":%s,"netIn":%s,"netOut":%s,"temp":%s}' "$(num "$cpu")" "$(num "$ram")" "$(num "$disk")" "$(num "$netin")" "$(num "$netout")" "$(num "$temp")"
 }
 
