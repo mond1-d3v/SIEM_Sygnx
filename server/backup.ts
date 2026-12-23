@@ -2,7 +2,7 @@
 // d'audit) et la clé maîtresse, dans un fichier chiffré par une phrase de passe que Sygnx ne conserve pas.
 // Restaurer = préparer les fichiers, puis redémarrer : l'échange se fait au démarrage (restore-apply.ts), avant
 // l'ouverture de la base, et l'état précédent est conservé à côté.
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import { randomBytes } from 'node:crypto';
@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { db } from './db.ts';
 import { config, VERSION } from './config.ts';
 import { HttpError, readJson, route } from './http.ts';
-import { currentMasterKey } from './security.ts';
+import { currentMasterKey, token } from './security.ts';
 import { audit } from './audit.ts';
 import { confirmOtp, requireUser } from './auth.ts';
 import { BackupError, MIN_PASSPHRASE, writeBackup, type Manifest } from './backup-format.ts';
@@ -74,10 +74,15 @@ export function registerBackupRoutes() {
     if (!ID_RE.test(c.params.id)) throw new HttpError(404, 'introuvable');
     const f = join(DIR, `${c.params.id}.sygnx-backup`);
     if (!existsSync(f) || Date.now() - statSync(f).mtimeMs > TTL) throw new HttpError(404, 'introuvable');
-    c.res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(statSync(f).size), 'Cache-Control': 'no-store',
-      'Content-Disposition': `attachment; filename="sygnx-sauvegarde-${new Date().toISOString().slice(0, 10)}.sygnx-backup"` });
-    await pipeline(createReadStream(f), c.res);
-    rmSync(f, { force: true }); // téléchargement unique : le fichier chiffré ne reste pas sur le serveur
+    // Téléchargement unique : le fichier est réservé (renommé) AVANT l'envoi, si bien qu'une seconde demande, même
+    // simultanée, ne le trouve plus ; puis il est effacé, envoi réussi ou non.
+    const claimed = `${f}.${token(6)}.envoi`;
+    try { renameSync(f, claimed); } catch { throw new HttpError(404, 'introuvable'); }
+    try {
+      c.res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(statSync(claimed).size), 'Cache-Control': 'no-store',
+        'Content-Disposition': `attachment; filename="sygnx-sauvegarde-${new Date().toISOString().slice(0, 10)}.sygnx-backup"` });
+      await pipeline(createReadStream(claimed), c.res);
+    } finally { rmSync(claimed, { force: true }); }
     audit({ login: s.user.login, ip: c.ip, category: 'export', action: 'Sauvegarde complète téléchargée', result: 'success' });
   });
 
