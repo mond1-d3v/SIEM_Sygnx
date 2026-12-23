@@ -1,17 +1,18 @@
-// Écran de démarrage affiché dans le terminal (ou dans « docker compose up ») : le logo Sygnx en art ASCII à
-// densité (symbole au-dessus du logotype, généré depuis les images officielles par scripts/banner-art.py), puis les
-// informations de première connexion. S'adapte à la largeur du terminal pour ne jamais couper le logo.
+// Écran de démarrage affiché dans le terminal (ou dans « docker compose up ») : le logo Sygnx en demi-blocs
+// (█ ▀ ▄ sur trame ░, généré depuis les images officielles par scripts/banner-art.py), puis les informations de
+// première connexion. S'adapte à la largeur du terminal pour ne jamais couper le logo.
 import { config, VERSION } from './config.ts';
 import { bootstrap } from './auth.ts';
-import { WIDE, MEDIUM } from './banner-art.ts';
+import { WIDE, MEDIUM, NARROW } from './banner-art.ts';
 
-/** Colore l'art ASCII case par case : b = bleu Sygnx, w = clair (codes regroupés par plage de même couleur). */
-function paintArt(a: { text: string[]; color: string[] }, blue: (s: string) => string, white: (s: string) => string): string[] {
+type Ink = (s: string) => string;
+/** Colore l'art case par case : b = bleu Sygnx, w = clair, . = trame (codes regroupés par plage de même couleur). */
+export function paintArt(a: { text: string[]; color: string[] }, blue: Ink, white: Ink, grain: Ink): string[] {
   return a.text.map((line, r) => {
     let out = '', run = '', cur = '';
-    const flush = () => { if (run) out += cur === 'b' ? blue(run) : cur === 'w' ? white(run) : run; run = ''; };
+    const flush = () => { if (run) out += cur === 'b' ? blue(run) : cur === 'w' ? white(run) : grain(run); run = ''; };
     for (let i = 0; i < line.length; i++) {
-      const k = a.color[r][i] ?? ' ';
+      const k = a.color[r][i] ?? '.';
       if (k !== cur) { flush(); cur = k; }
       run += line[i];
     }
@@ -90,12 +91,15 @@ export function banner(info: { urls: string[]; envAdmin: boolean; setupCode: str
 
   const white = (s: string) => (color ? `\x1b[1;97m${s}\x1b[0m` : s);
   const shade = (s: string) => (color ? `\x1b[38;5;25m${s}\x1b[0m` : s);
+  const grain = (s: string) => (color ? `\x1b[38;5;236m${s}\x1b[0m` : s); // trame ░ discrète (gris très sombre)
   // Couleurs du logotype : « SYGN » en clair, « X » en bleu Sygnx.
   const paint: Paint = (s, letter) => (letter === 'X' ? blue(s) : white(s));
-  // Selon la largeur : logo complet en art ASCII (92 ou 60 colonnes), puis matrice de points (44 ou 29),
-  // puis le nom sur une ligne.
-  const art = room >= 94 ? paintArt(WIDE, blue, white)
-    : room >= 62 ? paintArt(MEDIUM, blue, white)
+  // Selon la largeur : logo en demi-blocs (symbole à côté du nom, puis au-dessus en deux tailles), puis matrice
+  // de points, puis le nom sur une ligne.
+  const fits = (a: { text: string[] }) => room >= a.text[0].length + 2;
+  const art = fits(WIDE) ? paintArt(WIDE, blue, white, grain)
+    : fits(MEDIUM) ? paintArt(MEDIUM, blue, white, grain)
+    : fits(NARROW) ? paintArt(NARROW, blue, white, grain)
     : room >= 46 ? render(BIG, { on: '●', shade: '·', off: ' ', gap: 2, shadow: true }, paint, shade)
     : room >= 29 ? render(SMALL, { on: '●', shade: '·', off: ' ', gap: 1, shadow: false }, paint, shade)
     : [`${white('S · Y · G · N ·')} ${blue('X')}`];

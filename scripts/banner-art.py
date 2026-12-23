@@ -1,71 +1,95 @@
-"""Génère server/banner-art.ts : le logo Sygnx (symbole + logotype) converti en art ASCII à densité.
+"""Génère server/banner-art.ts : le logo Sygnx en art « demi-blocs » (█ ▀ ▄ sur fond ░).
 
 Usage (mainteneurs) : python scripts/banner-art.py   — nécessite Pillow (pip install pillow).
-Chaque case de texte (environ deux fois plus haute que large) reçoit un caractère selon la part de la case
-couverte par le logo (« .:-=+*#%@ », du plus clair au plus dense) et une couleur : bleu pour le symbole
-et le X, clair pour « SYGN ».
+Chaque case de texte couvre deux pixels superposés de l'image réduite : les deux allumés → █, le haut seul → ▀,
+le bas seul → ▄, aucun → ░ (trame de fond). Couleurs : bleu Sygnx pour le symbole et le X, clair pour « SYGN ».
+Trois mises en page : symbole à gauche du logotype (terminaux larges), symbole au-dessus du logotype (moyens, étroits).
 """
 from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-RAMP = " .:-=+*#%@"
 
-def compose(cols: int, mark_rows: int) -> tuple[Image.Image, float]:
-    """Symbole centré au-dessus du logotype ; renvoie l'image et la largeur d'une case en pixels."""
-    mark = Image.open(ROOT / "public/logos/sygnx-192.png").convert("RGBA")
-    mark = mark.crop(mark.getbbox())           # sans la marge transparente
-    word = Image.open(ROOT / "public/logos/sygnx-wordmark-dark.png").convert("RGBA")
-    word = word.crop(word.getbbox())
-    W = 2400                                   # largeur de travail (le logotype occupe toute la largeur)
-    cw = W / cols
-    word = word.resize((W, round(word.height * W / word.width)), Image.LANCZOS)
-    mh = round(mark_rows * 2.05 * cw)
-    mw = round(mark.width * mh / mark.height)
-    mark = mark.resize((mw, mh), Image.LANCZOS)
-    gap = round(1.2 * 2.05 * cw)
-    img = Image.new("RGBA", (W, mh + gap + word.height), (0, 0, 0, 0))
-    img.alpha_composite(mark, ((W - mw) // 2, 0))
-    img.alpha_composite(word, (0, mh + gap))
-    return img, cw
 
-def render(cols: int, mark_rows: int) -> tuple[list[str], list[str]]:
-    big, cw = compose(cols, mark_rows)
-    ch = cw * 2.05                 # une case de terminal est environ deux fois plus haute que large
-    rows = round(big.height / ch)
-    px = big.load()
+def load(name: str) -> Image.Image:
+    im = Image.open(ROOT / "public/logos" / name).convert("RGBA")
+    return im.crop(im.getbbox())
+
+
+def fit(im: Image.Image, h: int) -> Image.Image:
+    """Réduit à h pixels de haut (une case = 1 px de large, 2 px de haut : l'image est déjà carrée en pixels)."""
+    w = max(1, round(im.width * h / im.height))
+    return im.resize((w, h), Image.LANCZOS)
+
+
+def blit(canvas: list[list[str]], im: Image.Image, x0: int, y0: int, mode: str, split: int | None = None) -> None:
+    """Pose l'image sur la grille de pixels : mode 'b' (bleu) ou 'w' (clair) ; avec split, les colonnes ≥ split sont bleues."""
+    px = im.load()
+    for y in range(im.height):
+        for x in range(im.width):
+            if px[x, y][3] >= 110:
+                canvas[y0 + y][x0 + x] = "b" if mode == "b" or (split is not None and x >= split) else "w"
+
+
+def x_start(word: Image.Image) -> int:
+    """Colonne où commence le « X » du logotype : dernière colonne vide avant la dernière lettre."""
+    px = word.load()
+    empty = [all(px[x, y][3] < 110 for y in range(word.height)) for x in range(word.width)]
+    x = word.width - 1
+    while x > 0 and not empty[x]: x -= 1
+    return x
+
+
+def to_text(canvas: list[list[str]]) -> tuple[list[str], list[str]]:
+    """Grille de pixels (hauteur paire) → lignes de demi-blocs + masque de couleur par case."""
     text, color = [], []
-    for r in range(rows):
+    for r in range(0, len(canvas), 2):
+        top, bot = canvas[r], canvas[r + 1]
         line, mask = "", ""
-        for c in range(cols):
-            x0, y0 = int(c * cw), int(r * ch)
-            x1, y1 = max(x0 + 1, int((c + 1) * cw)), max(y0 + 1, int(min(big.height, (r + 1) * ch)))
-            n = cov = blue = 0
-            for y in range(y0, y1):
-                for x in range(x0, x1):
-                    R, G, B, A = px[x, y]
-                    n += 1
-                    if A > 0:
-                        cov += A / 255
-                        if B > R + 60: blue += A / 255
-            k = cov / n if n else 0
-            i = 0 if k < 0.06 else max(1, min(len(RAMP) - 1, int(round(k ** 0.85 * (len(RAMP) - 1)))))
-            line += RAMP[i]
-            mask += " " if i == 0 else ("b" if blue >= cov / 2 else "w")
-        text.append(line.rstrip()); color.append(mask[: len(line.rstrip())])
-    while text and not text[0].strip(): text.pop(0); color.pop(0)
-    while text and not text[-1].strip(): text.pop(); color.pop()
+        for t, b in zip(top, bot):
+            if t and b: ch = "█"
+            elif t: ch = "▀"
+            elif b: ch = "▄"
+            else: ch = "░"
+            line += ch
+            mask += (t or b or ".")
+        text.append(line); color.append(mask)
     return text, color
 
+
+def side(mark_h: int, word_h: int, gap: int, pad: int) -> tuple[list[str], list[str]]:
+    mark, word = fit(load("sygnx-192.png"), mark_h), fit(load("sygnx-wordmark-dark.png"), word_h)
+    W = pad + mark.width + gap + word.width + pad
+    H = mark_h + 2 * pad
+    H += H % 2
+    canvas = [["" for _ in range(W)] for _ in range(H)]
+    blit(canvas, mark, pad, pad, "b")
+    blit(canvas, word, pad + mark.width + gap, pad + (mark_h - word_h) // 2, "w", x_start(word))
+    return to_text(canvas)
+
+
+def stacked(mark_h: int, word_h: int, gap: int, pad: int) -> tuple[list[str], list[str]]:
+    mark, word = fit(load("sygnx-192.png"), mark_h), fit(load("sygnx-wordmark-dark.png"), word_h)
+    W = max(mark.width, word.width) + 2 * pad
+    H = pad + mark_h + gap + word_h + pad
+    H += H % 2
+    canvas = [["" for _ in range(W)] for _ in range(H)]
+    blit(canvas, mark, (W - mark.width) // 2, pad, "b")
+    blit(canvas, word, (W - word.width) // 2, pad + mark_h + gap, "w", x_start(word))
+    return to_text(canvas)
+
+
 out = ["// Fichier généré par scripts/banner-art.py à partir de public/logos : ne pas modifier à la main.",
-       "// text : caractères de densité ; color : b = bleu Sygnx, w = clair, espace = vide.", ""]
-for name, cols, mark_rows in (("WIDE", 92, 13), ("MEDIUM", 60, 9)):
-    t, c = render(cols, mark_rows)
+       "// text : demi-blocs (█ ▀ ▄, fond ░) ; color : b = bleu Sygnx, w = clair, . = trame de fond.", ""]
+LAYOUTS = (("WIDE", lambda: side(26, 10, 5, 2)), ("MEDIUM", lambda: stacked(28, 10, 4, 2)), ("NARROW", lambda: stacked(20, 8, 3, 2)))
+for name, make in LAYOUTS:
+    t, c = make()
     out.append(f"export const {name} = {{")
     out.append("  text: [")
     out += [f"    {line!r}," for line in t]
     out.append("  ],\n  color: [")
     out += [f"    {m!r}," for m in c]
     out.append("  ],\n};\n")
-(ROOT / "server/banner-art.ts").write_text("\n".join(out).replace("'", "'"), encoding="utf-8", newline="\n")
-print("server/banner-art.ts écrit")
+(ROOT / "server/banner-art.ts").write_text("\n".join(out), encoding="utf-8", newline="\n")
+for n, make in LAYOUTS:
+    t, _ = make(); print(n, len(t[0]), "x", len(t)); print("\n".join(t))
