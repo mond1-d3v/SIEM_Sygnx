@@ -170,6 +170,26 @@ function VerifyModal({ proof, onClose, onVerified }: { proof: DomainProof; onClo
         <div className="code" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>{where}</div>
         <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => { navigator.clipboard?.writeText(value).then(() => toast('Valeur copiée', 'info'), () => toast('Copie impossible', 'crit')); }}><Copy size={13} />Copier la valeur</button>
       </div>
+      {method === 'dns' ? (
+        <details className="howto">
+          <summary>Pas à pas chez votre hébergeur DNS (OVHcloud, Gandi, Cloudflare, Ionos…) · aucun certificat nécessaire</summary>
+          <ol>
+            <li>Ouvrez la <b>zone DNS</b> de <b>{proof.domain}</b> dans l'espace client de votre hébergeur de domaine.</li>
+            <li>Ajoutez un enregistrement de type <b>TXT</b> :
+              <dl className="howto-kv">
+                <dt>Sous-domaine / nom / hôte</dt><dd className="mono">_sygnx-challenge</dd>
+                <dt>Type</dt><dd className="mono">TXT</dd>
+                <dt>Valeur</dt><dd className="mono">{value}</dd>
+                <dt>TTL</dt><dd className="mono">300 (ou la valeur par défaut)</dd>
+              </dl>
+              <span className="faint">Certains hébergeurs ajoutent le domaine tout seul : n'écrivez pas <span className="mono">_sygnx-challenge.{proof.domain}</span> en entier, sinon le nom sera doublé.</span></li>
+            <li>Patientez quelques minutes, puis contrôlez depuis un terminal :<div className="code">nslookup -type=TXT _sygnx-challenge.{proof.domain}</div><span className="faint">La valeur ci-dessus doit apparaître.</span></li>
+            <li>Cochez l'attestation, puis cliquez sur <b>Vérifier</b>. Laissez l'enregistrement en place : il pourra être retiré quand vous ne voudrez plus analyser ce domaine.</li>
+          </ol>
+        </details>
+      ) : (
+        <p className="faint" style={{ fontSize: 12.5, margin: '0 0 10px' }}>Le fichier est lu en <b>HTTPS</b>, sans redirection : votre site doit avoir un certificat valide. Sans site HTTPS, utilisez l'enregistrement DNS TXT, qui ne demande aucun certificat.</p>
+      )}
       <label className="check-line"><input type="checkbox" checked={attest} onChange={e => setAttest(e.target.checked)} />
         <span>J'atteste être responsable de ce domaine, ou disposer d'une autorisation écrite de son propriétaire, pour en faire analyser l'exposition. Mon identité et cette attestation sont enregistrées dans le journal.</span></label>
       {failed && <div className="field-err" role="alert">{failed}</div>}

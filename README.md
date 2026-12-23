@@ -5,7 +5,7 @@
 <p align="center">
 <a href="https://github.com/mond1-d3v/SIEM_Sygnx/actions/workflows/tests.yml"><img src="https://github.com/mond1-d3v/SIEM_Sygnx/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-FSL--1.1--ALv2-blue" alt="Licence FSL-1.1-ALv2"></a>
-<img src="https://img.shields.io/badge/version-1.4.0-informational" alt="Version 1.4.0">
+<img src="https://img.shields.io/badge/version-1.4.1-informational" alt="Version 1.4.1">
 <img src="https://img.shields.io/badge/node-%E2%89%A5%2022-339933" alt="Node 22 ou plus">
 </p>
 
@@ -14,7 +14,7 @@ détecte ce qui compte pour une PME (force brute, accès RDP depuis Internet, su
 antivirus désactivé…) et **explique chaque alerte en clair** : ce qui s'est passé, ce que ça change pour vous,
 quoi faire, la commande exacte et comment vérifier que c'est réglé. Vos journaux restent chez vous.
 
-> **Statut : 1.4.0, programme pilote.** Le cœur (collecte, détection, recherche, incidents, score, conformité)
+> **Statut : 1.4.1, programme pilote.** Le cœur (collecte, détection, recherche, incidents, score, conformité)
 > fonctionne et est testé ; les réglages qui ne font encore rien sont marqués « Prévu » dans la démo et absents
 > de l'espace réel. Sygnx n'a pas encore été audité par un tiers : voir [SECURITY.md](SECURITY.md).
 
@@ -218,6 +218,30 @@ commande typiques d'un rançongiciel ou d'un PowerShell encodé quittent la mach
 L'agent **n'exécute aucune commande envoyée par le serveur**. Les seules actions à distance sont `refresh`,
 `updates-check` et `logs-flush`, vérifiées sur liste blanche des deux côtés. Un agent révoqué s'arrête et se
 désinstalle. Détails et modèle de menace : page **Programme pilote** de la console et [SECURITY.md](SECURITY.md).
+
+## Rôles et droits
+
+Chaque compte a l'un des 6 rôles ci-dessous. Le serveur vérifie le rôle à chaque appel d'API, et pas seulement
+dans l'interface.
+
+| Rôle | Peut |
+|---|---|
+| Administrateur | tout : comptes, réglages, connecteurs, clés API, sauvegardes, HTTPS |
+| Analyste sécurité | incidents, règles et Sigma, réponse active, exposition externe, scans ; journal de tous |
+| Administrateur systèmes | agents et machines, sources de journaux, catalogue, API surveillées ; incidents |
+| Opérateur | tout consulter, traiter les incidents (rôle des comptes « utilisateur » existants) |
+| Auditeur | lecture seule, avec le journal de tous et la revue des accès |
+| Direction (lecture seule) | tableaux de bord, conformité, rapports |
+
+Le rôle se choisit à l'invitation. Il se change ensuite dans **Traçabilité › Comptes** : un changement de rôle ferme
+les sessions du compte. Chaque compte choisit sa photo de profil parmi 20 portraits, dans **Paramètres › Mon profil**.
+
+## Exposition externe : vérifier un domaine
+
+Avant toute analyse, il faut prouver la propriété du domaine. La preuve la plus simple est un enregistrement DNS TXT
+`_sygnx-challenge`, qui ne demande aucun certificat. Le pas à pas est dans
+[docs/verification-domaine.md](docs/verification-domaine.md). Il est aussi rappelé dans la fenêtre de vérification
+de la console.
 
 ## Connexions sortantes
 
